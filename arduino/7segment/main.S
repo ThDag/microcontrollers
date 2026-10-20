@@ -54,7 +54,7 @@ loop:
 	out  PORTD, r16
 
 	;   ~0.5s Delay loop at 16MHz
-	ldi r18, 41
+	ldi r18, 11
 	ldi r19, 150
 	ldi r20, 128
 
