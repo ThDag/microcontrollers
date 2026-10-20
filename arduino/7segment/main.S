@@ -6,7 +6,7 @@
 .section .text
 
 lightmap:
-	.byte 0x00, 0x01, 0x00, 0x01, 0x00, 0x01, 0x00, 0xFF
+	.byte 0xe0, 0xa8, 0x0d, 0x07, 0x42, 0x00, 0x00, 0x00
 
 main:
 	;   Set PB5 (Digital Pin 2 ) as output
@@ -21,7 +21,7 @@ main:
 	sbi DDRD, 7
 
 decode_start:
-	ldi r29, 9; counter init
+	ldi r29, 6; counter init (+2 (from 0index) for; +1 for the first dec and +1 to have index 0 when the counter at 1 otherwise it skips 0)
 	ldi r21, 0
 	mov r2, r21; constant 0 = r2
 	ldi r21, 1
