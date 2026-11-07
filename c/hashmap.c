@@ -12,7 +12,7 @@ typedef struct {
   int age;
 } person;
 
-person DUMMY_PERSON = {.name = "NULL_text", .age = 0};
+person DUMMY_PERSON = {.name = "deleted_entry", .age = 0};
 person *hash_table[TABLE_SIZE];
 
 void init_table() {
@@ -34,22 +34,14 @@ unsigned int hash(char *name) {
 bool hash_table_insert(person *person) {
   unsigned int index = hash(person->name);
 
-  if (hash_table[index] == NULL) {
-    hash_table[index] = person;
-    return 1;
-  } else {
-    // if the spot is taken iterate until you find an empty spot or reach the
-    // end
-    int next_index = 1;
-    while (next_index + index < TABLE_SIZE) {
-      if (hash_table[index + next_index] == NULL) {
-        hash_table[index + next_index] = person;
-        return 1;
-      }
-      next_index += 1;
-    };
-    return 0;
+  for (int i = 0; i < TABLE_SIZE; i++) {
+    int check_index = (index + i) % TABLE_SIZE;
+    if (hash_table[check_index] == NULL) {
+      hash_table[check_index] = person;
+      return 1;
+    }
   }
+  return 0;
 }
 
 // the purpose of seperating the address look and the actual lookup that returns
@@ -58,24 +50,24 @@ bool hash_table_insert(person *person) {
 // hash_table.
 person **hash_table_lookup_address(char *name) {
   int index = hash(name);
-  if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) == 0) {
-    return &hash_table[index];
-  }
-  if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) != 0) {
-    // if the index is not null but also not the name then we must iterate until
-    // we find it, reach null or reach the end of table
+  // if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) ==
+  // 0) {
+  //   return &hash_table[index];
+  // }
+  // if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) !=
+  // 0) { if the index is not null but also not the name then we must iterate
+  // until we find it, reach null or entire table is searched
 
-    int next_index = 1;
-    while (next_index + index < TABLE_SIZE) {
-      if (hash_table[index + next_index] == NULL) {
-        break;
-      }
-      if (strcmp(hash_table[index + next_index]->name, name) == 0) {
-        return &hash_table[index + next_index];
-      }
-      next_index += 1;
+  for (int i = 0; i < TABLE_SIZE; i++) {
+    int check_index = (index + i) % TABLE_SIZE;
+    if (hash_table[check_index] == NULL) {
+      break;
+    }
+    if (strcmp(hash_table[check_index]->name, name) == 0) {
+      return &hash_table[check_index];
     }
   }
+  // }
   return NULL;
 }
 
@@ -148,8 +140,9 @@ int main(void) {
   }
 
   // hash_table_delete("mike");
-  // person *lookedup = hash_table_lookup("ihateyou");
-  // printf("%i \n\n", lookedup->age);
+  hash_table_delete("bruh");
+  person *lookedup = hash_table_lookup("mike");
+  printf("%i \n\n", lookedup->age);
 
   print_table();
 }
