@@ -12,33 +12,8 @@ void print_bin8(uint8_t n) {
   putchar('\n');
 }
 
-bool isAnagram(char *s, char *t) {
-
-  int counts[26] = {0};
-  // counts[2] = 542;
-
-  if (strlen(s) != strlen(t)) {
-    return 0;
-  }
-
-  for (int i = 0; i < strlen(s); i++) {
-    // printf("%c - ", s[i]);
-    // printf("%d - ", s[i] & 0b00011111);
-    // printf("%d\n", counts[(s[i] & 0b00011111) - 1]);
-
-    int letterid_s = (s[i] & 0b00011111) - 1;
-    int letterid_t = (t[i] & 0b00011111) - 1;
-
-    counts[letterid_s]++;
-    counts[letterid_t]--;
-  }
-
-  for (int i = 0; i < 26; i++) {
-    if (counts[i] != 0)
-      return 0;
-  }
-  return 1;
-}
+bool isAnagram(char **strs, int strsSize, int *returnSize,
+               int **returnColumnSizes) {}
 
 int main() {
 
