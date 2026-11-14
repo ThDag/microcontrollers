@@ -1,3 +1,7 @@
+// this hashmap doesn't insert new entries into deleted spots. other than that
+// this is one of the rare codes that i actually finished
+// https://www.youtube.com/watch?v=2Ti5yvumFTU
+
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -50,13 +54,7 @@ bool hash_table_insert(person *person) {
 // hash_table.
 person **hash_table_lookup_address(char *name) {
   int index = hash(name);
-  // if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) ==
-  // 0) {
-  //   return &hash_table[index];
-  // }
-  // if (hash_table[index] != NULL && strcmp(hash_table[index]->name, name) !=
-  // 0) { if the index is not null but also not the name then we must iterate
-  // until we find it, reach null or entire table is searched
+  // we iterate until we find it, reach null or entire table is searched
 
   for (int i = 0; i < TABLE_SIZE; i++) {
     int check_index = (index + i) % TABLE_SIZE;
