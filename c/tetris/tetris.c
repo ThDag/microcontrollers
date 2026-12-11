@@ -16,7 +16,7 @@ void delay_ms(long ms) {
 }
 
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
-int move_update_hero(int *hero, char **lines, int direction) {
+int move_update_hero(int *hero, char lines[][12], int direction) {
   int x = hero[0];
   int y = hero[1];
 
@@ -54,43 +54,10 @@ int main(void) {
     printf("\n");
   }
 
-  char line1[] = "###########";
-  char line2[] = "###########";
-  char line3[] = "###########";
-  char line4[] = "###########";
-  char line5[] = "###########";
-  char line6[] = "###########";
-
-  char *lines[6] = {
-      line1, line2, line3, line4, line5, line6,
+  char lines[6][12] = {
+      "###########", "###########", "###########",
+      "###########", "###########", "###########",
   };
-
-  int *dots[] = {
-      (int[]){0, 0}, (int[]){1, 0}, (int[]){2, 0}, (int[]){3, 0},
-      (int[]){4, 0}, (int[]){5, 0}, (int[]){5, 1}, (int[]){5, 2},
-      (int[]){5, 3}, (int[]){5, 4}, (int[]){5, 5},
-  };
-
-  for (unsigned long i = 0; i < sizeof(dots) / sizeof(dots[0]); i++) {
-    int x = dots[i][0];
-    int y = dots[i][1];
-
-    char *current_line = lines[y];
-    current_line[x] = ' ';
-
-    if (i != 0) {
-      x = dots[i - 1][0];
-      y = dots[i - 1][1];
-
-      current_line = lines[y];
-      current_line[x] = '#';
-    }
-
-    for (int j = 0; j < 6; j++) {
-      printf("%s \n", lines[j]);
-    }
-    delay_ms(100);
-  }
 
   int hero[] = {5, 5};
 
@@ -98,7 +65,7 @@ int main(void) {
   while (1) {
     ssize_t n = read(STDIN_FILENO, &c, 1);
     if (n > 0) {
-      // printf("%i ", (int)c);
+      printf("%i ", (int)c);
       // fflush(stdout);
       if (c == 119) {
         move_update_hero(hero, lines, 1);
