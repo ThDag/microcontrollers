@@ -16,7 +16,7 @@ void delay_ms(long ms) {
 }
 
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
-int move_update_hero(int *hero, char lines[][12], int direction) {
+int move_update_hero(int *hero, char lines[][24], int direction) {
   int x = hero[0];
   int y = hero[1];
 
@@ -46,17 +46,32 @@ int move_update_hero(int *hero, char lines[][12], int direction) {
   return 1;
 }
 
+// int handle_filled_lines(char lines[][24], int row_count) {
+//   printf("he");
+//   for (int i = 0; i < row_count; i++) {
+//     for (int j = 0; sizeof(lines[0]) / sizeof(lines[0][0]); j++) {
+//       if (lines[i][j] != ' ') {
+//         return 0;
+//       }
+//     }
+//   }
+//   return 1;
+// }
+
 int main(void) {
   terminal_init();
 
   // move the line to end of screen
-  for (int i = 0; i < 100; i++) {
-    printf("\n");
-  }
+  // for (int i = 0; i < 100; i++) {
+  //   printf("\n");
+  // }
 
-  char lines[6][12] = {
-      "###########", "###########", "###########",
-      "###########", "###########", "###########",
+  char lines[9][24] = {
+      "######################", "######################",
+      "######################", "######################",
+      "######################", "######################",
+      "######################", "######################",
+      "######################",
   };
 
   int hero[] = {5, 5};
@@ -65,8 +80,7 @@ int main(void) {
   while (1) {
     ssize_t n = read(STDIN_FILENO, &c, 1);
     if (n > 0) {
-      printf("%i ", (int)c);
-      // fflush(stdout);
+      // printf("%i ", (int)c);
       if (c == 119) {
         move_update_hero(hero, lines, 1);
       } else if (c == 97) {
@@ -76,7 +90,11 @@ int main(void) {
       } else if (c == 100) {
         move_update_hero(hero, lines, 4);
       }
-      for (int j = 0; j < 6; j++) {
+
+      for (int i = 0; i < 50; i++) {
+        printf("\n");
+      }
+      for (unsigned long j = 0; j < sizeof(lines) / sizeof(lines[0]); j++) {
         printf("%s \n", lines[j]);
       }
     }
