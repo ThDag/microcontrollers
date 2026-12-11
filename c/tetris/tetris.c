@@ -111,15 +111,15 @@ int main(void) {
     ssize_t n = read(STDIN_FILENO, &c, 1);
     if (n > 0) {
       // printf("%i ", (int)c);
-      // if (c == 119) {
-      //   move_update_hero(hero, canvas, 1);
-      // } else if (c == 97) {
-      //   move_update_hero(hero, canvas, 2);
-      // } else if (c == 115) {
-      //   move_update_hero(hero, canvas, 3);
-      // } else if (c == 100) {
-      //   move_update_hero(hero, canvas, 4);
-      // }
+      if (c == 119) {
+        move_update_hero(hero, canvas, 1);
+      } else if (c == 97) {
+        move_update_hero(hero, canvas, 2);
+      } else if (c == 115) {
+        move_update_hero(hero, canvas, 3);
+      } else if (c == 100) {
+        move_update_hero(hero, canvas, 4);
+      }
       int hero_moved_down = move_hero_down(hero, canvas, canvas_row_count);
 
       if (!hero_moved_down) {
