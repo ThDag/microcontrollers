@@ -22,30 +22,33 @@
 //
 
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
-int move_update_hero(int *hero, char canvas[][24], int direction) {
-  int x = hero[0];
-  int y = hero[1];
+int move_update_hero(int hero[][2], char canvas[][24], int direction) {
+  for (int i = 0; i < 2; i++) {
 
-  char *current_line = canvas[y];
-  current_line[x] = '#';
-  switch (direction) {
-  case 1:
-    y -= 1;
-    break;
-  case 2:
-    x -= 1;
-    break;
-  case 3:
-    y += 1;
-    break;
-  case 4:
-    x += 1;
-    break;
+    int x = hero[i][0];
+    int y = hero[i][1];
+
+    char *current_line = canvas[y];
+    current_line[x] = '#';
+    switch (direction) {
+    case 1:
+      y -= 1;
+      break;
+    case 2:
+      x -= 1;
+      break;
+    case 3:
+      y += 1;
+      break;
+    case 4:
+      x += 1;
+      break;
+    }
+    hero[i][0] = x;
+    hero[i][1] = y;
+    current_line = canvas[y];
+    current_line[x] = '.';
   }
-  hero[0] = x;
-  hero[1] = y;
-  current_line = canvas[y];
-  current_line[x] = ' ';
 
   // printf("xy: %i - %i \n", x, y);
   // printf("hero: %i - %i \n", hero[0], hero[1]);
