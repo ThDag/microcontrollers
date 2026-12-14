@@ -9,7 +9,7 @@
 
 #include "terminal.h"
 
-// int handle_filled_lines(char lines[][24], int row_count) {
+// int handle_filled_lines(char lines[][10], int row_count) {
 //   printf("he");
 //   for (int i = 0; i < row_count; i++) {
 //     for (int j = 0; sizeof(lines[0]) / sizeof(lines[0][0]); j++) {
@@ -22,7 +22,7 @@
 //
 
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
-int move_update_hero(int hero[][2], char canvas[][24], int direction) {
+int move_update_hero(int hero[][2], char canvas[][10], int direction) {
   for (int i = 0; i < 2; i++) {
 
     int x = hero[i][0];
@@ -57,7 +57,7 @@ int move_update_hero(int hero[][2], char canvas[][24], int direction) {
   return 1;
 }
 
-int move_hero_down(int hero[][2], char canvas[][24], int row_count) {
+int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
   // i < 2 for now it represents how many pixels hero got (real tetris always
   // got four)
   bool can_move_down = 1;
@@ -96,10 +96,10 @@ int move_hero_down(int hero[][2], char canvas[][24], int row_count) {
   return 1;
 }
 
-int init_new_hero(int hero[][2], char canvas[][24], int row_count) {
-  hero[0][0] = 10;
+int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
+  hero[0][0] = 4;
   hero[0][1] = 0;
-  hero[1][0] = 11;
+  hero[1][0] = 5;
   hero[1][1] = 0;
   for (int i = 0; i < 2; i++) {
     char *current_line = canvas[hero[i][1]];
@@ -109,8 +109,7 @@ int init_new_hero(int hero[][2], char canvas[][24], int row_count) {
   return 1;
 }
 
-int render_canvas(char canvas[][24], int row_count, int column_count) {
-  printf("column count: %i \n", column_count);
+int render_canvas(char canvas[][10], int row_count, int column_count) {
 
   for (int i = 0; i < 2; i++) {
     printf("\n");
@@ -130,17 +129,16 @@ int main(void) {
 
   struct timespec t0, t1;
 
-  char canvas[9][24] = {
-      "######################", "######################",
-      "######################", "######################",
-      "######################", "######################",
-      "######################", "######################",
-      "######################",
+  char canvas[20][10] = {
+      "##########", "##########", "##########", "##########", "##########",
+      "##########", "##########", "##########", "##########", "##########",
+      "##########", "##########", "##########", "##########", "##########",
+      "##########", "##########", "##########", "##########", "##########",
   };
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
 
-  int hero[][2] = {{10, 0}, {9, 0}};
+  int hero[][2] = {{5, 0}, {4, 0}};
 
   unsigned char c;
   while (1) {
