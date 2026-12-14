@@ -46,8 +46,10 @@ int move_update_hero(int hero[][2], char canvas[][24], int direction) {
     }
     hero[i][0] = x;
     hero[i][1] = y;
-    current_line = canvas[y];
-    current_line[x] = '.';
+  }
+  for (int i = 0; i < 2; i++) {
+    char *current_line = canvas[hero[i][1]];
+    current_line[hero[i][0]] = '.';
   }
 
   // printf("xy: %i - %i \n", x, y);
@@ -63,7 +65,7 @@ int move_hero_down(int hero[][2], char canvas[][24], int row_count) {
 
     int below_hero[] = {hero[i][0], hero[i][1] + 1};
     char char_below_hero = canvas[below_hero[1]][below_hero[0]];
-    if (char_below_hero != '#' || char_below_hero != '.') {
+    if (char_below_hero != '#' && char_below_hero != '.') {
       printf("below is not hashtag \n");
       can_move_down = 0;
       break;
@@ -121,7 +123,7 @@ int main(void) {
   };
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
 
-  int hero[][2] = {{10, 0}, {9, 0i}};
+  int hero[][2] = {{10, 0}, {9, 0}};
 
   unsigned char c;
   while (1) {
@@ -134,15 +136,15 @@ int main(void) {
       if (n > 0) {
         // printf("%i ", (int)c);
 
-        // if (c == 119) {
-        //   move_update_hero(hero, canvas, 1);
-        // } else if (c == 97) {
-        //   move_update_hero(hero, canvas, 2);
-        // } else if (c == 115) {
-        //   move_update_hero(hero, canvas, 3);
-        // } else if (c == 100) {
-        //   move_update_hero(hero, canvas, 4);
-        // }
+        if (c == 119) {
+          move_update_hero(hero, canvas, 1);
+        } else if (c == 97) {
+          move_update_hero(hero, canvas, 2);
+        } else if (c == 115) {
+          move_update_hero(hero, canvas, 3);
+        } else if (c == 100) {
+          move_update_hero(hero, canvas, 4);
+        }
       }
       if (!hero_moved_down) {
         init_new_hero(hero, canvas, canvas_row_count);
