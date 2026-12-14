@@ -13,26 +13,15 @@ int terminal_init(void) {
   raw.c_cc[VTIME] = 0;
   tcsetattr(STDIN_FILENO, TCSANOW, &raw);
 
-  // unsigned char c;
-  // while (1) {
-  //   ssize_t n = read(STDIN_FILENO, &c, 1);
-  //   if (n > 0) {
-  //     if (c == 27) { // ESC to quit
-  //       break;
-  //     }
-  //     printf("%d ", c);
-  //     fflush(stdout);
-  //   }
-  //
-  //   usleep(10000); // 10 ms pause; run non-blocking work here
-  // }
-
-  // tcsetattr(STDIN_FILENO, TCSANOW, &old);
   return 0;
 }
 
-// int main(void) {
-//   printf("start\n");
-//   fflush(stdout);
-//   return terminal_init();
-// }
+double calculate_time_taken(struct timespec *t0, struct timespec *t1) {
+  struct timespec start = *t0;
+  struct timespec end = *t1;
+  double time_taken;
+  time_taken = (end.tv_sec - start.tv_sec) * 1e9;
+  time_taken = (time_taken + (end.tv_nsec - start.tv_nsec)) * 1e-9;
+
+  return time_taken;
+}
