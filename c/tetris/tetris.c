@@ -69,7 +69,7 @@ int move_hero_down(int hero[][2], char canvas[][24], int row_count) {
       printf("below is not hashtag \n");
       can_move_down = 0;
       break;
-    } else if (below_hero[1] == row_count) {
+    } else if (below_hero[1] >= row_count) {
       printf("reached bottom \n");
       can_move_down = 0;
       break;
@@ -109,6 +109,22 @@ int init_new_hero(int hero[][2], char canvas[][24], int row_count) {
   return 1;
 }
 
+int render_canvas(char canvas[][24], int row_count, int column_count) {
+  printf("column count: %i \n", column_count);
+
+  for (int i = 0; i < 2; i++) {
+    printf("\n");
+  }
+  for (int i = 0; i < row_count; i++) {
+    for (int j = 0; j < column_count; j++) {
+
+      printf("%c%c", canvas[i][j], canvas[i][j]);
+    }
+    printf("\n");
+  }
+  return 1;
+}
+
 int main(void) {
   terminal_init();
 
@@ -122,6 +138,7 @@ int main(void) {
       "######################",
   };
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
+  int canvas_column_count = sizeof(canvas) / canvas_row_count;
 
   int hero[][2] = {{10, 0}, {9, 0}};
 
@@ -151,16 +168,10 @@ int main(void) {
         hero_moved_down = 1;
       }
 
-      for (int i = 0; i < 2; i++) {
-        printf("\n");
-      }
-      for (unsigned long j = 0; j < sizeof(canvas) / sizeof(canvas[0]); j++) {
-        printf("%s \n", canvas[j]);
-      }
+      render_canvas(canvas, canvas_row_count, canvas_column_count);
 
       clock_gettime(CLOCK_REALTIME, &t1);
       double time_taken = calculate_time_taken(&t0, &t1);
-      printf("%f", 100000 - (time_taken * 10000));
       usleep(100000 - (time_taken * 10000));
     }
   }
