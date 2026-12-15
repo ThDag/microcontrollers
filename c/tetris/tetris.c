@@ -22,8 +22,8 @@
 //
 
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
-int move_update_hero(int hero[][2], char canvas[][10], int direction) {
-  for (int i = 0; i < 2; i++) {
+int move_update_hero(int hero[4][2], char canvas[][10], int direction) {
+  for (int i = 0; i < 4; i++) {
 
     int x = hero[i][0];
     int y = hero[i][1];
@@ -47,7 +47,7 @@ int move_update_hero(int hero[][2], char canvas[][10], int direction) {
     hero[i][0] = x;
     hero[i][1] = y;
   }
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 4; i++) {
     char *current_line = canvas[hero[i][1]];
     current_line[hero[i][0]] = '.';
   }
@@ -57,11 +57,9 @@ int move_update_hero(int hero[][2], char canvas[][10], int direction) {
   return 1;
 }
 
-int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
-  // i < 2 for now it represents how many pixels hero got (real tetris always
-  // got four)
+int move_hero_down(int hero[4][2], char canvas[][10], int row_count) {
   bool can_move_down = 1;
-  for (int i = 0; i < 2; i++) {
+  for (int i = 0; i < 4; i++) {
 
     int below_hero[] = {hero[i][0], hero[i][1] + 1};
     char char_below_hero = canvas[below_hero[1]][below_hero[0]];
@@ -80,12 +78,12 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
     // seperate loops for erasing and drawing because if in one loop each pixel
     // paints over the previous one
     char *current_line;
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {
       // printf("%i %i\n", below_hero[1], row_count);
       current_line = canvas[hero[i][1]];
       current_line[hero[i][0]] = '#';
     }
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {
       hero[i][1]++;
       current_line = canvas[hero[i][1]];
       current_line[hero[i][0]] = '.';
@@ -94,7 +92,7 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
 
   if (!can_move_down) {
     // turn the dot into space character for hero
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 4; i++) {
       char *current_line = canvas[hero[i][1]];
       current_line[hero[i][0]] = ' ';
       // printf("hero %i %i", hero[i][0], hero[i][1]);
@@ -155,6 +153,20 @@ int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
     current_line[hero[i][0]] = '.';
   }
 
+  // this is so 2 pieces that got 2 orientation has same chance for pieces with
+  // one orientation
+  int piece_index[10] = {0, 0, 1, 1, 2, 2, 3, 4, 5, 6};
+  int piece_list[7][4][2] = {
+      {{3, 0}, {4, 0}, {5, 0}, {6, 0}}, {{4, 0}, {5, 0}, {4, 1}, {5, 1}},
+      {{4, 0}, {3, 1}, {4, 1}, {5, 1}}, {{3, 0}, {3, 1}, {4, 1}, {5, 1}},
+      {{5, 0}, {3, 1}, {4, 1}, {5, 1}}, {{4, 0}, {5, 0}, {3, 1}, {4, 1}},
+      {{3, 0}, {4, 0}, {4, 1}, {5, 1}}};
+
+  int random_num = generate_random_num(10);
+  // int piece[4][2] = piece_list[piece_index[random_num]];
+
+  memcpy(hero, piece_list[piece_index[random_num]], sizeof(piece_list[0]));
+
   return 1;
 }
 
@@ -187,7 +199,7 @@ int main(void) {
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
 
-  int hero[][2] = {{5, 0}, {4, 0}};
+  int hero[4][2] = {{5, 0}, {4, 0}, {5, 1}, {4, 1}};
 
   unsigned char c;
   while (1) {

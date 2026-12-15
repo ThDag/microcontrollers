@@ -1,5 +1,10 @@
+#include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "terminal.h"
@@ -24,4 +29,11 @@ double calculate_time_taken(struct timespec *t0, struct timespec *t1) {
   time_taken = (time_taken + (end.tv_nsec - start.tv_nsec)) * 1e-9;
 
   return time_taken;
+}
+
+int generate_random_num(int max) {
+  struct timespec t0;
+  clock_gettime(CLOCK_REALTIME, &t0);
+  srand(t0.tv_nsec);
+  return rand() % max;
 }
