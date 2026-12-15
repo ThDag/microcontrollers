@@ -177,16 +177,25 @@ int init_new_hero(int hero[4][2], char canvas[][10], int row_count) {
 
 int render_canvas(char canvas[][10], int row_count, int column_count) {
 
-  for (int i = 0; i < 2; i++) {
-    printf("\n");
-  }
   for (int i = 0; i < row_count; i++) {
     for (int j = 0; j < column_count; j++) {
-
       printf("%c%c", canvas[i][j], canvas[i][j]);
     }
     printf("\n");
   }
+  printf("\x1b[20A");
+
+  // for (int i = 0; i < 2; i++) {
+  //   printf("\n");
+  // }
+  // for (int i = 0; i < row_count; i++) {
+  //   for (int j = 0; j < column_count; j++) {
+  //
+  //     printf("%c%c", canvas[i][j], canvas[i][j]);
+  //   }
+  //   printf("\n");
+  // }
+
   return 1;
 }
 
