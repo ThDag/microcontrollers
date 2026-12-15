@@ -107,16 +107,17 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
 
 int handle_completed_rows(int hero[][2], char canvas[][10], int row_count,
                           int column_count) {
+  // default 4 because thats the max possible lines cleared in one move
   int rows_completed[4] = {0};
   int next_idx = 0;
 
+  // check each row to see if it is full
   for (int i = 0; i < row_count; i++) {
-
     bool complete_flag = 1;
     for (int j = 0; j < column_count; j++) {
       if (canvas[i][j] != ' ') {
         complete_flag = 0;
-        printf("CP %i %i ", i, j);
+        // printf("CP %i %i ", i, j);
         break;
       };
     }
@@ -126,18 +127,29 @@ int handle_completed_rows(int hero[][2], char canvas[][10], int row_count,
     }
   }
 
-  printf("rows completeed \n");
-  for (int i = 0; i < 4; i++) {
-    printf("%i - ", rows_completed[i]);
+  // shift lines down above any line completed (aka delete lines)
+  for (int i = 0; i < next_idx; i++) {
+    int delete_index = rows_completed[i];
+    for (int j = delete_index; j > 0; j--) {
+      // printf("%i -- ", j);
+
+      // size if column_count + 1 because of the null termination char.
+      memcpy(canvas[j], canvas[j - 1], column_count + 1);
+    }
   }
+
+  // printf("rows completeed \n");
+  // for (int i = 0; i < 4; i++) {
+  //   printf("%i - ", rows_completed[i]);
+  // }
   return 1;
 }
 
 int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
   hero[0][0] = 5;
   hero[0][1] = 0;
-  hero[1][0] = 6;
-  hero[1][1] = 0;
+  hero[1][0] = 5;
+  hero[1][1] = 1;
   for (int i = 0; i < 2; i++) {
     char *current_line = canvas[hero[i][1]];
     current_line[hero[i][0]] = '.';
@@ -168,9 +180,9 @@ int main(void) {
 
   char canvas[20][10] = {
       "##########", "##########", "##########", "##########", "##########",
+      "##########", "###    ###", "##########", "##########", "##########",
       "##########", "##########", "##########", "##########", "##########",
-      "##########", "##########", "##########", "##########", "##########",
-      "##########", "##########", "##########", "##########", "##########",
+      "##########", "##########", "##########", "        ##", "        ##",
   };
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
