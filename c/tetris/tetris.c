@@ -143,15 +143,15 @@ int handle_completed_rows(int hero[][2], char canvas[][10], int row_count,
   return 1;
 }
 
-int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
-  hero[0][0] = 5;
-  hero[0][1] = 0;
-  hero[1][0] = 5;
-  hero[1][1] = 1;
-  for (int i = 0; i < 2; i++) {
-    char *current_line = canvas[hero[i][1]];
-    current_line[hero[i][0]] = '.';
-  }
+int init_new_hero(int hero[4][2], char canvas[][10], int row_count) {
+  // hero[0][0] = 5;
+  // hero[0][1] = 0;
+  // hero[1][0] = 6;
+  // hero[1][1] = 0;
+  // hero[2][0] = 5;
+  // hero[2][1] = 1;
+  // hero[3][0] = 6;
+  // hero[3][1] = 1;
 
   // this is so 2 pieces that got 2 orientation has same chance for pieces with
   // one orientation
@@ -166,6 +166,11 @@ int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
   // int piece[4][2] = piece_list[piece_index[random_num]];
 
   memcpy(hero, piece_list[piece_index[random_num]], sizeof(piece_list[0]));
+
+  for (int i = 0; i < 4; i++) {
+    char *current_line = canvas[hero[i][1]];
+    current_line[hero[i][0]] = '.';
+  }
 
   return 1;
 }
@@ -199,7 +204,8 @@ int main(void) {
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
 
-  int hero[4][2] = {{5, 0}, {4, 0}, {5, 1}, {4, 1}};
+  int hero[4][2] = {};
+  init_new_hero(hero, canvas, canvas_row_count);
 
   unsigned char c;
   while (1) {
