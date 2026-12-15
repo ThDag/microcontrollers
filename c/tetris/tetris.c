@@ -179,7 +179,14 @@ int render_canvas(char canvas[][10], int row_count, int column_count) {
 
   for (int i = 0; i < row_count; i++) {
     for (int j = 0; j < column_count; j++) {
-      printf("%c%c", canvas[i][j], canvas[i][j]);
+      if (canvas[i][j] == '.') {
+        printf("##");
+      } else if (canvas[i][j] == ' ') {
+        printf("[]");
+      } else {
+        printf("--");
+      }
+      // printf("%c%c", canvas[i][j], canvas[i][j]);
     }
     printf("\n");
   }
@@ -206,9 +213,9 @@ int main(void) {
 
   char canvas[20][10] = {
       "##########", "##########", "##########", "##########", "##########",
-      "##########", "###    ###", "##########", "##########", "##########",
       "##########", "##########", "##########", "##########", "##########",
-      "##########", "##########", "##########", "        ##", "        ##",
+      "##########", "##########", "##########", "##########", "##########",
+      "##########", "##########", "##########", "##########", "##########",
   };
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
