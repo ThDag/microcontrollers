@@ -74,14 +74,22 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
       can_move_down = 0;
       break;
     }
+  }
 
-    // printf("%i %i\n", below_hero[1], row_count);
-    char *current_line = canvas[hero[i][1]];
-    current_line[hero[i][0]] = '#';
-    hero[i][0] = below_hero[0];
-    hero[i][1] = below_hero[1];
-    current_line = canvas[hero[i][1]];
-    current_line[hero[i][0]] = '.';
+  if (can_move_down) {
+    // seperate loops for erasing and drawing because if in one loop each pixel
+    // paints over the previous one
+    char *current_line;
+    for (int i = 0; i < 2; i++) {
+      // printf("%i %i\n", below_hero[1], row_count);
+      current_line = canvas[hero[i][1]];
+      current_line[hero[i][0]] = '#';
+    }
+    for (int i = 0; i < 2; i++) {
+      hero[i][1]++;
+      current_line = canvas[hero[i][1]];
+      current_line[hero[i][0]] = '.';
+    }
   }
 
   if (!can_move_down) {
@@ -89,6 +97,7 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
     for (int i = 0; i < 2; i++) {
       char *current_line = canvas[hero[i][1]];
       current_line[hero[i][0]] = ' ';
+      printf("hero %i %i", hero[i][0], hero[i][1]);
     }
     return 0;
   }
@@ -96,11 +105,38 @@ int move_hero_down(int hero[][2], char canvas[][10], int row_count) {
   return 1;
 }
 
+int handle_completed_rows(int hero[][2], char canvas[][10], int row_count,
+                          int column_count) {
+  int rows_completed[4] = {0};
+  int next_idx = 0;
+
+  bool not_complete_flag = 0;
+  for (int i = 0; i < row_count; i++) {
+
+    for (int j = 0; j < column_count; j++) {
+      if (canvas[i][j] != ' ') {
+        not_complete_flag = 1;
+        break;
+      };
+    }
+    if (!not_complete_flag) {
+      rows_completed[next_idx] = i;
+      next_idx++;
+    }
+  }
+
+  printf("rows completeed \n");
+  for (int i = 0; i < next_idx; i++) {
+    printf("%i", rows_completed[i]);
+  }
+  return 1;
+}
+
 int init_new_hero(int hero[][2], char canvas[][10], int row_count) {
-  hero[0][0] = 4;
+  hero[0][0] = 5;
   hero[0][1] = 0;
   hero[1][0] = 5;
-  hero[1][1] = 0;
+  hero[1][1] = 1;
   for (int i = 0; i < 2; i++) {
     char *current_line = canvas[hero[i][1]];
     current_line[hero[i][0]] = '.';
@@ -162,6 +198,8 @@ int main(void) {
         }
       }
       if (!hero_moved_down) {
+        handle_completed_rows(hero, canvas, canvas_row_count,
+                              canvas_column_count);
         init_new_hero(hero, canvas, canvas_row_count);
         hero_moved_down = 1;
       }
