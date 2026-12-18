@@ -35,10 +35,10 @@ int move_update_hero(int hero[4][2], char canvas[][10], int direction) {
     hero[i][0] = x;
     hero[i][1] = y;
   }
-  for (int i = 0; i < 4; i++) {
-    char *current_line = canvas[hero[i][1]];
-    current_line[hero[i][0]] = '.';
-  }
+  // for (int i = 0; i < 4; i++) {
+  //   char *current_line = canvas[hero[i][1]];
+  //   current_line[hero[i][0]] = '.';
+  // }
 
   // printf("xy: %i - %i \n", x, y);
   // printf("hero: %i - %i \n", hero[0], hero[1]);
@@ -66,15 +66,15 @@ int move_hero_down(int hero[4][2], char canvas[][10], int row_count) {
     // seperate loops for erasing and drawing because if in one loop each pixel
     // paints over the previous one
     char *current_line;
-    for (int i = 0; i < 4; i++) {
-      // printf("%i %i\n", below_hero[1], row_count);
-      current_line = canvas[hero[i][1]];
-      current_line[hero[i][0]] = '#';
-    }
+    // for (int i = 0; i < 4; i++) {
+    //   // printf("%i %i\n", below_hero[1], row_count);
+    //   current_line = canvas[hero[i][1]];
+    //   current_line[hero[i][0]] = '#';
+    // }
     for (int i = 0; i < 4; i++) {
       hero[i][1]++;
-      current_line = canvas[hero[i][1]];
-      current_line[hero[i][0]] = '.';
+      // current_line = canvas[hero[i][1]];
+      // current_line[hero[i][0]] = '.';
     }
   }
 
@@ -156,15 +156,27 @@ int init_new_hero(int hero[4][2], char canvas[][10], int row_count) {
 
   memcpy(hero, piece_list[piece_index[random_num]], sizeof(piece_list[0]));
 
-  for (int i = 0; i < 4; i++) {
-    char *current_line = canvas[hero[i][1]];
-    current_line[hero[i][0]] = '.';
-  }
+  // for (int i = 0; i < 4; i++) {
+  //   char *current_line = canvas[hero[i][1]];
+  //   current_line[hero[i][0]] = '.';
+  // }
 
   return 1;
 }
 
-int render_canvas(char canvas[][10], int row_count, int column_count) {
+int render_canvas(int hero[4][2], char canvas[][10], int row_count,
+                  int column_count) {
+
+  // clear hero renderings and refresh them
+  for (int i = 0; i < row_count; i++) {
+    for (int j = 0; j < column_count; j++) {
+      if (canvas[i][j] == '.')
+        canvas[i][j] = '#';
+    }
+  }
+  for (int i = 0; i < 4; i++) {
+    canvas[hero[i][1]][hero[i][0]] = '.';
+  }
 
   for (int i = 0; i < row_count; i++) {
     for (int j = 0; j < column_count; j++) {
@@ -265,7 +277,7 @@ int main(void) {
         hero_moved_down = 1;
       }
 
-      render_canvas(canvas, canvas_row_count, canvas_column_count);
+      render_canvas(hero, canvas, canvas_row_count, canvas_column_count);
 
       clock_gettime(CLOCK_REALTIME, &t1);
       double time_taken = calculate_time_taken(&t0, &t1);
