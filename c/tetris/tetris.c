@@ -9,18 +9,6 @@
 
 #include "terminal.h"
 
-// int handle_filled_lines(char lines[][10], int row_count) {
-//   printf("he");
-//   for (int i = 0; i < row_count; i++) {
-//     for (int j = 0; sizeof(lines[0]) / sizeof(lines[0][0]); j++) {
-//       if (lines[i][j] != ' ') {
-//         return 0;
-//       }
-//     }
-//   }
-//   return 1;
-//
-
 // direction has to be 1,2,3 or 4. in order of w,a,s,d
 int move_update_hero(int hero[4][2], char canvas[][10], int direction) {
   for (int i = 0; i < 4; i++) {
@@ -156,11 +144,12 @@ int init_new_hero(int hero[4][2], char canvas[][10], int row_count) {
   // this is so 2 pieces that got 2 orientation has same chance for pieces with
   // one orientation
   int piece_index[10] = {0, 0, 1, 1, 2, 2, 3, 4, 5, 6};
+  // index points are the first cordinate for each piece
   int piece_list[7][4][2] = {
-      {{3, 0}, {4, 0}, {5, 0}, {6, 0}}, {{4, 0}, {5, 0}, {4, 1}, {5, 1}},
-      {{4, 0}, {3, 1}, {4, 1}, {5, 1}}, {{3, 0}, {3, 1}, {4, 1}, {5, 1}},
-      {{5, 0}, {3, 1}, {4, 1}, {5, 1}}, {{4, 0}, {5, 0}, {3, 1}, {4, 1}},
-      {{3, 0}, {4, 0}, {4, 1}, {5, 1}}};
+      {{4, 0}, {3, 0}, {5, 0}, {6, 0}}, {{4, 0}, {5, 0}, {4, 1}, {5, 1}},
+      {{4, 1}, {4, 0}, {3, 1}, {5, 1}}, {{4, 1}, {3, 0}, {3, 1}, {5, 1}},
+      {{4, 1}, {5, 0}, {3, 1}, {5, 1}}, {{4, 0}, {5, 0}, {3, 1}, {4, 1}},
+      {{4, 0}, {3, 0}, {4, 1}, {5, 1}}};
 
   int random_num = generate_random_num(10);
   // int piece[4][2] = piece_list[piece_index[random_num]];
@@ -192,16 +181,39 @@ int render_canvas(char canvas[][10], int row_count, int column_count) {
   }
   printf("\x1b[20A");
 
-  // for (int i = 0; i < 2; i++) {
-  //   printf("\n");
-  // }
-  // for (int i = 0; i < row_count; i++) {
-  //   for (int j = 0; j < column_count; j++) {
-  //
-  //     printf("%c%c", canvas[i][j], canvas[i][j]);
-  //   }
-  //   printf("\n");
-  // }
+  return 1;
+}
+
+int rotate_hero(int hero[4][2], char canvas[][10]) {
+
+  for (int i = 1; i < 4; i++) {
+    int temp_pixel[2] = {0};
+    memcpy(temp_pixel, hero[i], sizeof(temp_pixel));
+
+    // pixel_cordinate_helper(hero[0], temp_pixel, temp_pixel, 0);
+    temp_pixel[0] = hero[0][0] - temp_pixel[0];
+    temp_pixel[1] = hero[0][1] - temp_pixel[1];
+
+    // flip the x y
+    int temp_int = temp_pixel[0];
+    temp_pixel[0] = temp_pixel[1];
+    temp_pixel[1] = temp_int;
+
+    // flip their positivity according to the pattern
+    if ((temp_pixel[0] > 0 && temp_pixel[1] > 0) ||
+        (temp_pixel[0] < 0 && temp_pixel[1] < 0)) {
+      temp_pixel[0] *= -1;
+
+    } else {
+      temp_pixel[1] *= -1;
+    }
+
+    // pixel_cordinate_helper(hero[0], temp_pixel, hero[i], 1);
+    temp_pixel[0] = hero[0][0] + temp_pixel[0];
+    temp_pixel[1] = hero[0][1] + temp_pixel[1];
+
+    memcpy(hero[i], temp_pixel, sizeof(temp_pixel));
+  }
 
   return 1;
 }
@@ -227,6 +239,7 @@ int main(void) {
   while (1) {
 
     int hero_moved_down = move_hero_down(hero, canvas, canvas_row_count);
+
     for (int i = 0; i < 8; i++) {
       clock_gettime(CLOCK_REALTIME, &t0);
 
@@ -235,7 +248,8 @@ int main(void) {
         // printf("%i ", (int)c);
 
         if (c == 119) {
-          move_update_hero(hero, canvas, 1);
+          // move_update_hero(hero, canvas, 1);
+          rotate_hero(hero, canvas);
         } else if (c == 97) {
           move_update_hero(hero, canvas, 2);
         } else if (c == 115) {
