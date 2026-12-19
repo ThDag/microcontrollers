@@ -35,10 +35,6 @@ int move_update_hero(int hero[4][2], char canvas[][10], int direction) {
     hero[i][0] = x;
     hero[i][1] = y;
   }
-  // for (int i = 0; i < 4; i++) {
-  //   char *current_line = canvas[hero[i][1]];
-  //   current_line[hero[i][0]] = '.';
-  // }
 
   // printf("xy: %i - %i \n", x, y);
   // printf("hero: %i - %i \n", hero[0], hero[1]);
@@ -66,15 +62,8 @@ int move_hero_down(int hero[4][2], char canvas[][10], int row_count) {
     // seperate loops for erasing and drawing because if in one loop each pixel
     // paints over the previous one
     char *current_line;
-    // for (int i = 0; i < 4; i++) {
-    //   // printf("%i %i\n", below_hero[1], row_count);
-    //   current_line = canvas[hero[i][1]];
-    //   current_line[hero[i][0]] = '#';
-    // }
     for (int i = 0; i < 4; i++) {
       hero[i][1]++;
-      // current_line = canvas[hero[i][1]];
-      // current_line[hero[i][0]] = '.';
     }
   }
 
@@ -206,19 +195,13 @@ int rotate_hero(int hero[4][2], char canvas[][10]) {
     temp_pixel[0] = hero[0][0] - temp_pixel[0];
     temp_pixel[1] = hero[0][1] - temp_pixel[1];
 
+    // this is what roates the pixel
     // flip the x y
     int temp_int = temp_pixel[0];
     temp_pixel[0] = temp_pixel[1];
     temp_pixel[1] = temp_int;
-
-    // flip their positivity according to the pattern
-    if ((temp_pixel[0] > 0 && temp_pixel[1] > 0) ||
-        (temp_pixel[0] < 0 && temp_pixel[1] < 0)) {
-      temp_pixel[0] *= -1;
-
-    } else {
-      temp_pixel[1] *= -1;
-    }
+    // flip the positivity of the y cord
+    temp_pixel[1] *= -1;
 
     // pixel_cordinate_helper(hero[0], temp_pixel, hero[i], 1);
     temp_pixel[0] = hero[0][0] + temp_pixel[0];
@@ -244,7 +227,9 @@ int main(void) {
   int canvas_row_count = sizeof(canvas) / sizeof(canvas[0]);
   int canvas_column_count = sizeof(canvas) / canvas_row_count;
 
+  // int hero[4][2] = {{4, 0}, {3, 0}, {4, 1}, {5, 1}};
   int hero[4][2] = {};
+
   init_new_hero(hero, canvas, canvas_row_count);
 
   unsigned char c;
@@ -261,7 +246,16 @@ int main(void) {
 
         if (c == 119) {
           // move_update_hero(hero, canvas, 1);
+
+          // for (int i = 0; i < 4; i++) {
+          //   printf("hero %i %i ", hero[i][0], hero[i][1]);
+          // }
+          // printf("\n");
           rotate_hero(hero, canvas);
+          // for (int i = 0; i < 4; i++) {
+          //   printf("hero %i %i ", hero[i][0], hero[i][1]);
+          // }
+          // printf("\n");
         } else if (c == 97) {
           move_update_hero(hero, canvas, 2);
         } else if (c == 115) {
@@ -285,3 +279,8 @@ int main(void) {
     }
   }
 }
+
+// for (int i = 0; i < 4; i++) {
+//   printf("hero %i %i ", hero[i][0], hero[i][1]);
+// }
+// printf("\n");
