@@ -1,5 +1,4 @@
 .pio/build/deneyapkart/src/main.cpp.o: src/main.cpp \
- .pio/libdeps/deneyapkart/Adafruit\ GFX\ Library/src/Adafruit_GFX.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/Arduino.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp_arduino_version.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32/include/freertos/include/freertos/FreeRTOS.h \
@@ -134,12 +133,15 @@
  /Users/thd/.platformio/packages/framework-arduinoespressif32/tools/sdk/esp32/include/esp_hw_support/include/soc/esp32/spiram.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/io_pin_remap.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/Arduino.h \
+ /Users/thd/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src/Wire.h \
+ /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp32-hal.h \
+ include/Board.h include/Launcher.h include/App.h \
+ .pio/libdeps/deneyapkart/Adafruit\ SSD1306/Adafruit_SSD1306.h \
+ .pio/libdeps/deneyapkart/Adafruit\ GFX\ Library/src/Adafruit_GFX.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/Print.h \
  .pio/libdeps/deneyapkart/Adafruit\ GFX\ Library/src/gfxfont.h \
  .pio/libdeps/deneyapkart/Adafruit\ BusIO/Adafruit_I2CDevice.h \
- /Users/thd/.platformio/packages/framework-arduinoespressif32/libraries/Wire/src/Wire.h \
- /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp32-hal.h \
  .pio/libdeps/deneyapkart/Adafruit\ BusIO/Adafruit_SPIDevice.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/libraries/SPI/src/SPI.h \
  /Users/thd/.platformio/packages/framework-arduinoespressif32/cores/esp32/esp32-hal-spi.h \
- .pio/libdeps/deneyapkart/Adafruit\ SSD1306/Adafruit_SSD1306.h
+ include/Buttons.h
