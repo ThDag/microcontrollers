@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101514">
+<title>MicStream</title>
+<style>
+  body { margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center;
+    background:#101514; color:#f3f7f6; font:17px -apple-system,system-ui,sans-serif }
+  main { width:min(84%,360px); text-align:center; padding:24px 0 }
+  h1 { font-size:34px; letter-spacing:-1.4px; margin:0 0 10px }
+  #status { color:#bbc5c0 }
+  canvas { display:block; width:100%; margin:40px 0; height:96px }
+  button { width:100%; border:0; border-radius:18px; padding:18px; background:#8af4c5;
+    color:#101514; font:inherit; font-size:20px; font-weight:650; cursor:pointer }
+  button:active { opacity:.8 }
+  button[aria-pressed=true] { background:#f3f7f6 }
+  p { color:#a3afa9; font-size:14px; margin:18px 0 0 }
+</style>
+<main>
+  <h1>MicStream</h1>
+  <div id="status" role="status">Ready to listen</div>
+  <canvas width="600" height="192" aria-hidden="true"></canvas>
+  <button aria-pressed="false">Listen</button>
+  <p>Use headphones to avoid feedback.</p>
+</main>
+<script>
+const button = document.querySelector('button');
+const label = document.querySelector('#status');
+const pen = document.querySelector('canvas').getContext('2d');
+let active;
+
+function meter(samples) {
+  pen.clearRect(0, 0, 600, 192);
+  pen.fillStyle = '#8af4c5';
+  for (let i = 0; i < 60; i++) {
+    let peak = 0;
+    if (samples) {
+      for (let j = Math.floor(i * samples.length / 60); j < (i + 1) * samples.length / 60; j++)
+        peak = Math.max(peak, Math.abs(samples[j]));
+    }
+    const h = 3 + Math.sqrt(peak) * 92;
+    pen.fillRect(10 * i + 2, 96 - h, 6, h * 2);
+  }
+}
+
+function stop(message = 'Ready to listen') {
+  const s = active;
+  active = null;
+  if (s) {
+    clearTimeout(s.timer);
+    if (s.socket) s.socket.close();
+    if (s.audio) s.audio.close();
+  }
+  label.textContent = message;
+  button.textContent = 'Listen';
+  button.setAttribute('aria-pressed', 'false');
+  meter();
+}
+
+function watch(s) {
+  clearTimeout(s.timer);
+  s.timer = setTimeout(() => {
+    if (s === active) stop('No signal. Check Wi-Fi and try again.');
+  }, 4000);
+}
+
+function receive(s, data) {
+  if (active !== s) return;
+  watch(s);
+  if (data === 'muted') {
+    for (const source of s.playing) source.stop();
+    s.playing.clear();
+    s.next = 0;
+    label.textContent = 'Muted on board';
+    meter();
+    return;
+  }
+  const audio = s.audio;
+  if (audio.state !== 'running') return;
+  const now = audio.currentTime;
+  // Leave a short cushion for Wi-Fi jitter and discard excess queued audio.
+  if (s.next > now + 0.24) return;
+  if (s.next < now + 0.01) s.next = now + 0.10;
+  const pcm = new Int16Array(data);
+  const buffer = audio.createBuffer(1, pcm.length, 16000);
+  const samples = buffer.getChannelData(0);
+  for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i] / 32768;
+  meter(samples);
+  const source = audio.createBufferSource();
+  source.buffer = buffer;
+  source.connect(audio.destination);
+  source.onended = () => s.playing.delete(source);
+  s.playing.add(source);
+  source.start(s.next);
+  s.next += buffer.duration;
+  if (label.textContent !== 'Live') label.textContent = 'Live';
+}
+
+button.onclick = async () => {
+  if (active) return stop();
+  const s = active = { playing: new Set(), next: 0 };
+  button.textContent = 'Stop';
+  button.setAttribute('aria-pressed', 'true');
+  label.textContent = 'Connecting…';
+  watch(s);
+  try {
+    s.audio = new (window.AudioContext || window.webkitAudioContext)();
+    await s.audio.resume();
+    if (active !== s) return;
+    const socket = s.socket = new WebSocket('ws://' + location.host + '/audio');
+    socket.binaryType = 'arraybuffer';
+    socket.onmessage = event => receive(s, event.data);
+    socket.onclose = socket.onerror = () => {
+      if (active === s) stop('Disconnected. Tap Listen to retry.');
+    };
+    s.audio.onstatechange = () => {
+      if (active === s && s.audio.state !== 'running') stop('Paused. Tap Listen to resume.');
+    };
+  } catch {
+    if (active === s) stop('Could not start. Tap Listen to retry.');
+  }
+};
+window.onpagehide = () => stop();
+document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
+meter();
+</script>
+</html>

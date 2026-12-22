@@ -1,6 +1,6 @@
 # Deneyap Kart app firmware
 
-The OLED launcher includes **Tetris**, **Snake**, **Buttons**, **Mouse**, **Grav Maze** (Gravity Maze), and **Jetpack** (Jetpack Escape).
+The OLED launcher includes **Tetris**, **Snake**, **Buttons**, **Mouse**, **Grav Maze** (Gravity Maze), **Jetpack** (Jetpack Escape) and **MicStream**.
 
 ## Wiring and controls
 
@@ -23,6 +23,22 @@ Mount the Deneyap Kart component side up with its **top pointing right** when th
 | Right bottom (D4) | Open selected app | Hard drop or retry after game over | Start, turn right, or retry |
 
 Hold **both left buttons** for about **0.7 seconds** in any game or Buttons to return to the launcher. In **Buttons**, a square fills when its corresponding physical button is held.
+
+## MicStream
+
+1. Select **MicStream** and press **D4**. The OLED shows **PREVIEW** and a live waveform from the [built-in microphone](https://www.deneyapkart.org/en/docs/deneyap-kart). You can use the viewer without a phone.
+2. On the iPhone, join **MicStream** in Wi-Fi settings using the key on the OLED. Stay connected if iOS reports no internet. The board generates the key once and allows one phone at a time.
+3. Open [http://192.168.4.1](http://192.168.4.1) in Safari and tap **Listen**. The OLED changes to **LIVE**. Keep the tab visible and use headphones to avoid feedback. **Stop** ends playback and returns the board to preview.
+
+![Simulated OLED preview, live stream and muted state with an example key](docs/micstream.png)
+
+| Board control | Action |
+| --- | --- |
+| **D1** (upper right) | Cycle through 1×, 2×, 4× and 8× gain. Start at 1× and increase only if needed. |
+| **D4** (lower right) | Mute or unmute. **MUTED** stops mic capture while keeping the connection. On an error, D4 retries setup. |
+| **D6 + D8** (both left) | Hold for 0.7 seconds to shut down the microphone and hotspot and return to the launcher. |
+
+The page and audio stay on the board's local Wi-Fi network. The firmware embeds [the player](web/mic.html) and streams 16 kHz, 16-bit mono PCM in 40 ms WebSocket messages. At 1× the samples pass through unchanged. Only the OLED waveform is automatically scaled. There is no recording or noise reduction.
 
 ## Tilt games
 
@@ -66,13 +82,16 @@ The board advertises only while Mouse is open. If pairing fails after a reset, f
 
 Run `pio run` from this folder to check the build. With the board connected over USB, run `pio run -t upload` to flash it.
 
-To check motion, maze routes, scoring and cave generation without a board, run the host tests after building.
+To check motion, games, audio and player controls without a board, run the host tests after building. The player test uses Node.js with simulated browser APIs.
 
 ```sh
 c++ -std=c++11 -Iinclude tests/mouse_motion.cpp -o .pio/mouse-motion-test
 .pio/mouse-motion-test
 c++ -std=c++11 -Iinclude tests/tilt_games.cpp src/GravityMaze.cpp src/Jetpack.cpp -o .pio/test-games
 .pio/test-games
+c++ -std=c++11 -Iinclude tests/mic_audio.cpp -o .pio/test-mic
+.pio/test-mic
+node tests/mic_player.cjs
 ```
 
 ## Add an app
