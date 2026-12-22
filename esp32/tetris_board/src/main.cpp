@@ -28,7 +28,9 @@ void render() {
 }
 
 bool homeRequested(uint32_t now) {
-  if (!buttons[ButtonId::LeftUp].held || !buttons[ButtonId::LeftDown].held) {
+  const bool right = activeApp->homeOnRight;
+  if (!buttons[right ? ButtonId::RightUp : ButtonId::LeftUp].held ||
+      !buttons[right ? ButtonId::RightDown : ButtonId::LeftDown].held) {
     homeHeld = false;
     return false;
   }
@@ -48,6 +50,8 @@ void update(uint32_t now) {
   if (activeApp) {
     if (homeRequested(now)) {
       homeHeld = false;
+      if (activeApp->close)
+        activeApp->close();
       activeApp = nullptr;
       waitForRelease = true;
     } else {
@@ -92,7 +96,8 @@ void loop() {
   buttons.poll(now);
   update(now);
 
-  if (now - lastFrame >= FrameIntervalMs) {
+  if (now - lastFrame >= FrameIntervalMs &&
+      (!activeApp || !activeApp->needsRedraw || activeApp->needsRedraw())) {
     lastFrame = now;
     render();
   }

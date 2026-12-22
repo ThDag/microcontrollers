@@ -3,11 +3,12 @@
 extern const App tetrisApp;
 extern const App buttonTestApp;
 extern const App snakeApp;
+extern const App mouseApp;
 
 namespace {
-const App *const apps[] = {&tetrisApp, &snakeApp, &buttonTestApp};
+const App *const apps[] = {&tetrisApp, &snakeApp, &buttonTestApp, &mouseApp};
 constexpr size_t appCount = sizeof(apps) / sizeof(apps[0]);
-constexpr size_t visibleRows = 3;
+constexpr size_t visibleRows = 4;
 }
 
 const App *Launcher::update(const Buttons &buttons) {
@@ -32,7 +33,7 @@ void Launcher::draw(Adafruit_SSD1306 &display) const {
   const size_t first = selected / visibleRows * visibleRows;
   for (size_t row = 0; row < visibleRows && first + row < appCount; ++row) {
     const size_t index = first + row;
-    const int y = 33 + static_cast<int>(row) * 21;
+    const int y = 29 + static_cast<int>(row) * 18;
     const bool highlighted = index == selected;
     if (highlighted)
       display.fillRect(3, y, 58, 17, SSD1306_WHITE);
