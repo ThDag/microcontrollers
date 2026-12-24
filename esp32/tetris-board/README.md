@@ -1,6 +1,8 @@
 # Deneyap Kart app firmware
 
-The OLED launcher includes **Tetris**, **Snake**, **Buttons**, **Mouse**, **Grav Maze** (Gravity Maze), **Jetpack** (Jetpack Escape) and **MicStream**.
+The OLED launcher includes **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Jetpack** (Jetpack Escape), **Mouse**, **MicStream**, **Buttons** and **Settings**.
+
+![Simulated launcher, Tetris title, Tetris, Snake and Settings screens](docs/screens.png)
 
 ## Wiring and controls
 
@@ -19,18 +21,28 @@ Mount the Deneyap Kart component side up with its **top pointing right** when th
 | --- | --- | --- | --- |
 | Left top (D6) | Previous app | Move left | Turn left |
 | Left bottom (D8) | Next app | Move right | Turn down |
-| Right top (D1) | | Rotate | Turn up |
-| Right bottom (D4) | Open selected app | Hard drop or retry after game over | Start, turn right, or retry |
+| Right top (D1) | | Tap to rotate, hold to swap the held piece | Turn up |
+| Right bottom (D4) | Open selected app | Hard drop | Turn right |
 
-Hold **both left buttons** for about **0.7 seconds** in any game or Buttons to return to the launcher. In **Buttons**, a square fills when its corresponding physical button is held.
+Hold **both left buttons** for about **0.7 seconds** to return to the launcher. Games pause as soon as the progress bar appears, so let go early to pause. On the pause screen, **D4** resumes and **D1** restarts. In **Buttons**, a square fills when its corresponding physical button is held.
+
+**Tetris** shows a landing outline, the next three pieces (NXT) and the held piece (HLD). A landed piece can still slide for half a second. Combos and back-to-back four-line clears score extra.
+
+**Snake** remembers two quick turns. On its title screen, **D1** switches between solid walls and open edges, which keep separate records.
+
+## Settings and sleep
+
+In **Settings**, either left button selects a row and **D4** changes it. Settings and high scores survive a power loss.
+
+After 30 seconds without a button press the screen dims. After two minutes (adjustable) the screen turns off and the board enters light sleep. Any button wakes it where you left off, and that press does nothing else. The board stays awake during tilt games, and while Mouse or MicStream is open. Once Mouse has been used, only the screen turns off until the next reset, because Bluetooth stays loaded.
 
 ## MicStream
 
 1. Select **MicStream** and press **D4**. The OLED shows **PREVIEW** and a live waveform from the [built-in microphone](https://www.deneyapkart.org/en/docs/deneyap-kart). You can use the viewer without a phone.
-2. On the iPhone, join **MicStream** in Wi-Fi settings using the key on the OLED. Stay connected if iOS reports no internet. The board generates the key once and allows one phone at a time.
+2. On the iPhone, join **MicStream** in Wi-Fi settings with the password `mic12345`. If your iPhone remembers a different key, tap the info button next to MicStream, choose **Forget This Network**, then join again. Stay connected if iOS reports no internet.
 3. Open [http://192.168.4.1](http://192.168.4.1) in Safari and tap **Listen**. The OLED changes to **LIVE**. Keep the tab visible and use headphones to avoid feedback. **Stop** ends playback and returns the board to preview.
 
-![Simulated OLED preview, live stream and muted state with an example key](docs/micstream.png)
+![Simulated OLED preview, live stream and muted state](docs/micstream.png)
 
 | Board control | Action |
 | --- | --- |
@@ -39,6 +51,12 @@ Hold **both left buttons** for about **0.7 seconds** in any game or Buttons to r
 | **D6 + D8** (both left) | Hold for 0.7 seconds to shut down the microphone and hotspot and return to the launcher. |
 
 The page and audio stay on the board's local Wi-Fi network. The firmware embeds [the player](web/mic.html) and streams 16 kHz, 16-bit mono PCM in 40 ms WebSocket messages. At 1× the samples pass through unchanged. Only the OLED waveform is automatically scaled. There is no recording or noise reduction.
+
+The simple password is shared by every board running this build. Anyone nearby with the key can be the one connected listener. Exit MicStream when finished.
+
+MicStream limits Wi-Fi transmit power to 5 dBm and runs the CPU at 80 MHz while open to reduce battery load. Keep the phone nearby. The web server starts after the phone joins and gets an IP address, with a short timeout for a reused address.
+
+If the board restarts during MicStream, the OLED can show the reset reason and last stage. **Brownout** indicates a supply voltage dip. Check with USB power and a charged battery. For **Panic** or **Watchdog**, note both lines and capture the serial output at 115200 baud. Press **D4** for the menu. A complete loss of power can clear the report.
 
 ## Tilt games
 
@@ -82,22 +100,18 @@ The board advertises only while Mouse is open. If pairing fails after a reset, f
 
 Run `pio run` from this folder to check the build. With the board connected over USB, run `pio run -t upload` to flash it.
 
-To check motion, games, audio and player controls without a board, run the host tests after building. The player test uses Node.js with simulated browser APIs.
+Run the host tests after building once. They need a C++ compiler and Node.js, but no board.
 
 ```sh
-c++ -std=c++11 -Iinclude tests/mouse_motion.cpp -o .pio/mouse-motion-test
-.pio/mouse-motion-test
-c++ -std=c++11 -Iinclude tests/tilt_games.cpp src/GravityMaze.cpp src/Jetpack.cpp -o .pio/test-games
-.pio/test-games
-c++ -std=c++11 -Iinclude tests/mic_audio.cpp -o .pio/test-mic
-.pio/test-mic
-node tests/mic_player.cjs
+tests/run.sh
 ```
+
+They cover the game rules, motion, audio and web player. [firmware.cpp](tests/firmware.cpp) also runs the real firmware against simulated buttons, OLED, motion sensor and sleep, with the Wi-Fi and Bluetooth code replaced. Pass a folder, such as `tests/run.sh .pio/shots`, to save the simulated screens as PBM images.
 
 ## Add an app
 
-Create a `.cpp` file in [src/apps](src/apps) that includes [App.h](include/App.h). Define an `extern const App` with a menu name of up to nine characters and callbacks for opening, updating, and drawing. Declare it and add its address to the `apps` array in [Launcher.cpp](src/Launcher.cpp).
+Create a `.cpp` file in [src/apps](src/apps) that includes [App.h](include/App.h). Define an `extern const App` with a menu name of up to nine characters, a 16×16 icon from [Icons.h](include/Icons.h), and callbacks for opening, updating, and drawing. Declare it and add its address to the `apps` array in [Launcher.cpp](src/Launcher.cpp).
 
-The update callback receives the shared debounced buttons and the current time in milliseconds. Keep it nonblocking so the firmware can continue polling input. Draw into the supplied display buffer. The main loop clears and sends the buffer to the OLED.
+The update callback receives the shared debounced buttons and the current time in milliseconds. Keep it nonblocking so the firmware can continue polling input. Draw into the supplied display buffer. The main loop clears it first, then [Screen](src/Screen.cpp) sends only the bytes that changed. [Ui.h](include/Ui.h) has shared drawing helpers and [Store.h](include/Store.h) saves small values.
 
-Optional trailing fields in `App` provide a cleanup callback, a switch to use the right buttons for the launcher shortcut, and a callback to skip unchanged OLED frames.
+The optional trailing fields in `App` add cleanup, pausing, skipping unchanged frames, staying awake, and using the right buttons for the menu shortcut.

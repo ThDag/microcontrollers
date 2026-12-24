@@ -1,6 +1,7 @@
 #include "App.h"
 #include "BluetoothMouse.h"
 #include "BoardGyro.h"
+#include "Icons.h"
 
 namespace {
 constexpr float speeds[] = {0.6f, 1.0f, 1.6f};
@@ -107,9 +108,8 @@ void update(const Buttons &buttons, uint32_t now) {
   }
 }
 
-bool needsRedraw() {
-  return dirty;
-}
+bool needsRedraw() { return dirty; }
+bool keepAwake() { return true; }
 
 void draw(Adafruit_SSD1306 &display) {
   dirty = false;
@@ -149,4 +149,5 @@ void draw(Adafruit_SSD1306 &display) {
 }
 }
 
-extern const App mouseApp = {"Mouse", open, update, draw, close, true, needsRedraw};
+extern const App mouseApp = {"Mouse", Icons::Mouse, open, update, draw,
+                             close, nullptr, needsRedraw, keepAwake, true};

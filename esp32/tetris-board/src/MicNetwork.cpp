@@ -1,8 +1,9 @@
 #include "MicNetwork.h"
-#include <Preferences.h>
 #include <WiFi.h>
 #include <atomic>
 #include <esp_http_server.h>
+#include <esp_system.h>
+#include <esp_wifi.h>
 #include <lwip/sockets.h>
 #include <unistd.h>
 
@@ -11,10 +12,27 @@ namespace {
 extern const char pageStart[] asm("_binary_web_mic_html_start");
 extern const char pageEnd[] asm("_binary_web_mic_html_end");
 httpd_handle_t server = nullptr;
-char key[11] = {};
+constexpr char key[] = "mic12345";
 std::atomic<int> listener{-1};
 std::atomic<bool> muted{true};
 std::atomic<bool> pending{false};
+
+// One retained word, no flash writes. Only the launcher task writes it.
+enum Stage : uint32_t { Starting = 0x4d494300, Waiting, Joined, Serving, Streaming, Closing };
+RTC_NOINIT_ATTR volatile uint32_t lastStage;
+enum class Link { Offline, Associated, Addressed };
+std::atomic<Link> link{Link::Offline};
+uint32_t joinedAt;
+
+// Runs on the Arduino event task. Do all server and display work in loop().
+void wifiEvent(arduino_event_id_t event) {
+  if (event == ARDUINO_EVENT_WIFI_AP_STACONNECTED)
+    link = Link::Associated;
+  else if (event == ARDUINO_EVENT_WIFI_AP_STAIPASSIGNED)
+    link = Link::Addressed;
+  else if (event == ARDUINO_EVENT_WIFI_AP_STADISCONNECTED || event == ARDUINO_EVENT_WIFI_AP_STOP)
+    link = Link::Offline;
+}
 
 // One bounded handoff to the HTTP task. A slow phone never stalls the
 // launcher, and a backlog cannot build up in the application.
@@ -79,32 +97,7 @@ void queueFrame(const MicAudio::Frame *frame) {
     pending = false;
 }
 
-void loadPassword() {
-  // Generate once per board so the iPhone can remember this network.
-  if (*key)
-    return;
-  Preferences prefs;
-  const bool saved = prefs.begin("micstream");
-  if (!saved || !prefs.getString("wifi", key, sizeof(key)) || strlen(key) != sizeof(key) - 1) {
-    constexpr char alphabet[] = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    for (unsigned i = 0; i < sizeof(key) - 1; ++i)
-      key[i] = alphabet[esp_random() % (sizeof(alphabet) - 1)];
-    if (saved)
-      prefs.putString("wifi", key);
-  }
-  if (saved)
-    prefs.end();
-}
-}
-
-bool begin() {
-  WiFi.persistent(false);
-  if (!WiFi.mode(WIFI_AP))
-    return false;
-  loadPassword();
-  if (!WiFi.softAP(Name, key, 6, false, 1))
-    return false;
-
+bool startServer() {
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
   config.max_open_sockets = 4;
   config.max_uri_handlers = 2;
@@ -126,8 +119,7 @@ bool begin() {
          httpd_register_uri_handler(server, &stream) == ESP_OK;
 }
 
-void stop() {
-  muted = true;
+void stopServer() {
   if (server) {
     httpd_stop(server);
     server = nullptr;
@@ -135,7 +127,82 @@ void stop() {
   listener = -1;
   pending = false;
   outgoing = {};
+}
+}
+
+const char *takeReset(const char *&stage) {
+  const uint32_t saved = lastStage;
+  lastStage = 0;
+  if (saved < Starting || saved > Closing)
+    return nullptr;
+  const char *const names[] = {"Startup", "Wi-Fi join", "DHCP", "Web server", "Audio", "Shutdown"};
+  stage = names[saved - Starting];
+  switch (esp_reset_reason()) {
+    case ESP_RST_BROWNOUT: return "Brownout";
+    case ESP_RST_PANIC: return "Panic";
+    case ESP_RST_INT_WDT: return "IRQ WDT";
+    case ESP_RST_TASK_WDT: return "Task WDT";
+    case ESP_RST_WDT: return "Watchdog";
+    default: return nullptr;
+  }
+}
+
+bool begin() {
+  lastStage = Starting;
+  link = Link::Offline;
+  static const auto handler = WiFi.onEvent(wifiEvent);
+  (void)handler;
+  WiFi.persistent(false);
+  if (!WiFi.mode(WIFI_AP))
+    return false;
+  // Limit current spikes during association. Keep brownout detection enabled.
+  if (esp_wifi_set_max_tx_power(WIFI_POWER_5dBm) != ESP_OK ||
+      !WiFi.softAP(Name, key, 6, false, 1))
+    return false;
+  lastStage = Waiting;
+  Serial.printf("MicStream: waiting for Wi-Fi, CPU %u MHz, TX limit 5 dBm\n", getCpuFrequencyMhz());
+  return true;
+}
+
+bool service() {
+  const Link current = link.load();
+  if (current == Link::Offline) {
+    if (server)
+      stopServer();
+    if (lastStage != Waiting)
+      lastStage = Waiting;
+    return true;
+  }
+  if (current == Link::Associated && !server) {
+    if (lastStage != Joined) {
+      lastStage = Joined;
+      joinedAt = millis();
+      Serial.println(F("MicStream: phone joined, waiting for DHCP"));
+    }
+    // A phone reusing an address may skip the DHCP event.
+    if (millis() - joinedAt < 2000)
+      return true;
+  }
+  if (!server) {
+    lastStage = Serving;
+    Serial.println(F("MicStream: starting web server"));
+    if (!startServer())
+      return false;
+  }
+  const Stage stage = listening() ? Streaming : Serving;
+  if (lastStage != stage) {
+    lastStage = stage;
+    Serial.println(stage == Streaming ? F("MicStream: player connected") : F("MicStream: player stopped"));
+  }
+  return true;
+}
+
+void stop() {
+  lastStage = Closing;
+  muted = true;
+  stopServer();
   WiFi.mode(WIFI_OFF);
+  lastStage = 0;
 }
 
 const char *password() { return key; }

@@ -1,8 +1,12 @@
 #include "Jetpack.h"
 #include "TiltGame.h"
+#include "Icons.h"
+#include "Ui.h"
 
 namespace {
 using namespace Jetpack;
+using Ui::centered;
+using Ui::prompt;
 constexpr int White = SSD1306_WHITE, Black = SSD1306_BLACK;
 TiltGame game;
 Flight flight;
@@ -15,6 +19,8 @@ void open() {
 }
 
 void close() { game.close(); }
+void pause() { game.pause(); }
+bool keepAwake() { return game.screen == TiltGame::Playing; }
 
 void update(const Buttons &buttons, uint32_t now) {
   if (game.update(buttons, now) == TiltGame::Start)
@@ -173,4 +179,5 @@ void draw(Adafruit_SSD1306 &d) {
 }
 }
 
-extern const App jetpackApp = {"Jetpack", open, update, draw, close, false, nullptr};
+extern const App jetpackApp = {"Jetpack", Icons::Jetpack, open, update, draw,
+                             close, pause, nullptr, keepAwake};

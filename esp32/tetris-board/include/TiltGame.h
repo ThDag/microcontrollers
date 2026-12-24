@@ -11,6 +11,7 @@ public:
 
   void open();
   void close();
+  void pause();
   Event update(const Buttons &buttons, uint32_t now);
   void finish(uint32_t now);
   void drawControls(Adafruit_SSD1306 &display, const char *option) const;
@@ -28,5 +29,3 @@ private:
   uint8_t turns;
 };
 
-void centered(Adafruit_SSD1306 &display, int y, const char *text, int size = 1);
-void prompt(Adafruit_SSD1306 &display, const char *text);

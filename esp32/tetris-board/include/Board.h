@@ -3,15 +3,17 @@
 #include <Arduino.h>
 
 namespace Board {
-constexpr uint8_t LeftUp = D6;
-constexpr uint8_t LeftDown = D8;
-constexpr uint8_t RightUp = D1;
-constexpr uint8_t RightDown = D4;
+// In ButtonId order: left top, left bottom, right top, right bottom.
+constexpr uint8_t ButtonPins[] = {D6, D8, D1, D4};
+constexpr uint8_t ButtonCount = sizeof(ButtonPins);
+
 constexpr uint8_t MicClock = MICC;
 constexpr uint8_t MicData = MICD;
 
+// The OLED and the motion sensor share this bus. Both support 400 kHz.
 constexpr uint8_t OledSda = SDA;
 constexpr uint8_t OledScl = SCL;
+constexpr uint32_t BusHz = 400000;
 constexpr uint8_t OledAddress = 0x3C;
 constexpr int OledWidth = 128;
 constexpr int OledHeight = 64;

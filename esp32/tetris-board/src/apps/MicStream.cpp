@@ -1,9 +1,12 @@
 #include "App.h"
 #include "Board.h"
+#include "Icons.h"
 #include "MicNetwork.h"
+#include "Ui.h"
 #include <driver/i2s.h>
 
 namespace {
+using Ui::centered;
 constexpr auto Port = I2S_NUM_0;
 constexpr int Radius = 17;
 MicAudio::Frame frame;
@@ -13,6 +16,7 @@ bool capturing, dirty, connected;
 const char *error;
 int gain;
 uint32_t lastFrame, lastNotice;
+uint32_t previousCpuMHz;
 
 void mute() {
   MicNetwork::setMuted(true);
@@ -30,6 +34,10 @@ void mute() {
 void closeApp() {
   mute();
   MicNetwork::stop();
+  if (previousCpuMHz) {
+    setCpuFrequencyMhz(previousCpuMHz);
+    previousCpuMHz = 0;
+  }
 }
 
 void fail(const char *message) {
@@ -67,6 +75,9 @@ void openApp() {
   error = nullptr;
   connected = false;
   gain = 1;
+  // Lower the load before starting the radio. The APB clock stays at 80 MHz.
+  previousCpuMHz = getCpuFrequencyMhz();
+  setCpuFrequencyMhz(80);
   if (!MicNetwork::begin())
     return fail("Wi-Fi fail");
   startMic();
@@ -86,6 +97,8 @@ void update(const Buttons &buttons, uint32_t now) {
   }
   if (error)
     return;
+  if (!MicNetwork::service())
+    return fail("Web error");
   if (buttons[ButtonId::RightUp].pressed) {
     gain = gain == 8 ? 1 : gain * 2;
     dirty = true;
@@ -118,11 +131,6 @@ void update(const Buttons &buttons, uint32_t now) {
     dirty = true;
   } else if (now - lastFrame > 1000)
     fail("No audio");
-}
-
-void centered(Adafruit_SSD1306 &d, int y, const char *text) {
-  d.setCursor((d.width() - 6 * strlen(text)) / 2, y);
-  d.print(text);
 }
 
 void draw(Adafruit_SSD1306 &d) {
@@ -175,6 +183,8 @@ void draw(Adafruit_SSD1306 &d) {
 }
 
 bool needsRedraw() { return dirty; }
+bool keepAwake() { return !error; }
 }
 
-extern const App micStreamApp = {"MicStream", openApp, update, draw, closeApp, false, needsRedraw};
+extern const App micStreamApp = {"MicStream", Icons::Mic, openApp, update, draw,
+                               closeApp, nullptr, needsRedraw, keepAwake};

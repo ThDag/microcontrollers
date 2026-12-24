@@ -1,4 +1,5 @@
 #include "App.h"
+#include "Icons.h"
 
 namespace {
 bool held[4] = {};
@@ -42,4 +43,4 @@ void draw(Adafruit_SSD1306 &display) {
 }
 }
 
-extern const App buttonTestApp = {"Buttons", open, update, draw};
+extern const App buttonTestApp = {"Buttons", Icons::Buttons, open, update, draw};

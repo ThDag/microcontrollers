@@ -1,5 +1,9 @@
 #include "TiltGame.h"
 #include "BoardGyro.h"
+#include "Ui.h"
+
+using Ui::centered;
+using Ui::prompt;
 
 // Old "turns" values were relative to an upright board. Do not apply a
 // previously saved manual correction on top of the new mounting rotation.
@@ -25,6 +29,11 @@ void TiltGame::close() {
   records.end();
 }
 
+void TiltGame::pause() {
+  if (screen == Playing)
+    screen = Paused;
+}
+
 void TiltGame::finish(uint32_t now) {
   screen = Result;
   finishedAt = now;
@@ -45,8 +54,7 @@ TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
     } else if (now - lastSample > 300) {
       sensor = false;
       filter = {};
-      if (screen == Playing)
-        screen = Paused;
+      pause();
     }
   }
   tilt = filter.value(turns);
@@ -55,7 +63,7 @@ TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
   const bool d4 = buttons[ButtonId::RightDown].pressed;
   if (screen == Playing) {
     if (d1)
-      screen = Paused;
+      pause();
     return None;
   }
   if (screen == Result && now - finishedAt < 450)
@@ -81,20 +89,6 @@ TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
     return resume ? None : Start;
   }
   return None;
-}
-
-void centered(Adafruit_SSD1306 &display, int y, const char *text, int size) {
-  display.setTextSize(size);
-  display.setCursor((64 - static_cast<int>(strlen(text)) * 6 * size + size) / 2, y);
-  display.print(text);
-  display.setTextSize(1);
-}
-
-void prompt(Adafruit_SSD1306 &display, const char *text) {
-  display.fillRoundRect(1, 111, 62, 16, 3, SSD1306_WHITE);
-  display.setTextColor(SSD1306_BLACK);
-  centered(display, 115, text);
-  display.setTextColor(SSD1306_WHITE);
 }
 
 void TiltGame::drawControls(Adafruit_SSD1306 &display, const char *option) const {

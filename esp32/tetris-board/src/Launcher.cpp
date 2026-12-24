@@ -1,55 +1,70 @@
 #include "Launcher.h"
+#include "Ui.h"
 
 extern const App tetrisApp;
-extern const App buttonTestApp;
 extern const App snakeApp;
-extern const App mouseApp;
 extern const App gravityMazeApp;
 extern const App jetpackApp;
+extern const App mouseApp;
 extern const App micStreamApp;
+extern const App buttonTestApp;
+extern const App settingsApp;
 
 namespace {
-const App *const apps[] = {&tetrisApp, &snakeApp, &buttonTestApp,
-                           &mouseApp, &gravityMazeApp, &jetpackApp, &micStreamApp};
-constexpr size_t appCount = sizeof(apps) / sizeof(apps[0]);
-constexpr size_t visibleRows = 7;
+const App *const apps[] = {&tetrisApp, &snakeApp,     &gravityMazeApp, &jetpackApp,
+                           &mouseApp,  &micStreamApp, &buttonTestApp,  &settingsApp};
+constexpr int appCount = sizeof(apps) / sizeof(apps[0]);
+constexpr uint32_t SlideMs = 130;
+constexpr int Middle = 50, Spacing = 46;
+
+const App &at(int index) { return *apps[(index + appCount) % appCount]; }
 }
 
-const App *Launcher::update(const Buttons &buttons) {
+void Launcher::select(int step, uint32_t now) {
+  selected = (selected + step + appCount) % appCount;
+  direction = step;
+  movedAt = now;
+}
+
+const App *Launcher::update(const Buttons &buttons, uint32_t now) {
   const ButtonInput &up = buttons[ButtonId::LeftUp];
   const ButtonInput &down = buttons[ButtonId::LeftDown];
-  if (up.action() && !down.held)
-    selected = (selected + appCount - 1) % appCount;
-  if (down.action() && !up.held)
-    selected = (selected + 1) % appCount;
-  if (buttons[ButtonId::RightDown].pressed)
-    return apps[selected];
-  return nullptr;
+  // While a button is held, wait for each slide to finish.
+  const bool settled = now - movedAt >= SlideMs + 40;
+  if (!down.held && (up.pressed || (up.repeated && settled)))
+    select(-1, now);
+  else if (!up.held && (down.pressed || (down.repeated && settled)))
+    select(1, now);
+  return buttons[ButtonId::RightDown].pressed ? apps[selected] : nullptr;
 }
 
 void Launcher::draw(Adafruit_SSD1306 &display) const {
-  display.setTextSize(2);
-  display.setCursor(8, 2);
-  display.print(F("APPS"));
-  display.drawFastHLine(4, 20, 56, SSD1306_WHITE);
-
-  display.setTextSize(1);
-  const size_t first = selected / visibleRows * visibleRows;
-  for (size_t row = 0; row < visibleRows && first + row < appCount; ++row) {
-    const size_t index = first + row;
-    const int y = 22 + static_cast<int>(row) * 12;
-    const bool highlighted = index == selected;
-    if (highlighted)
-      display.fillRect(3, y, 58, 11, SSD1306_WHITE);
-    display.setTextColor(highlighted ? SSD1306_BLACK : SSD1306_WHITE);
-    display.setCursor(6, y + 2);
-    display.print(apps[index]->name);
+  const uint32_t elapsed = millis() - movedAt;
+  const float left = elapsed < SlideMs ? 1 - float(elapsed) / SlideMs : 0;
+  const int slide = lroundf(direction * left * left * Spacing);
+  for (int i = -2; i <= 2; ++i) {
+    const int y = Middle + i * Spacing + slide;
+    const int scale = abs(y - Middle) < Spacing / 2 ? 2 : 1;
+    if (y > -8 && y < 112)
+      Ui::icon(display, 32 - 8 * scale, y - 8 * scale, at(selected + i).icon, scale);
   }
 
+  display.fillRect(0, 70, 64, 15, SSD1306_BLACK);
+  display.fillRoundRect(2, 71, 60, 13, 3, SSD1306_WHITE);
+  display.setTextColor(SSD1306_BLACK);
+  Ui::centered(display, 74, at(selected).name);
   display.setTextColor(SSD1306_WHITE);
-  display.drawFastHLine(4, 106, 56, SSD1306_WHITE);
-  display.setCursor(5, 109);
-  display.print(F("D6/D8 NAV"));
-  display.setCursor(5, 118);
-  display.print(F("D4 OPEN"));
+
+  // Hints sit beside the buttons they describe.
+  display.fillTriangle(1, 35, 7, 35, 4, 31, SSD1306_WHITE);
+  display.fillTriangle(1, 95, 7, 95, 4, 99, SSD1306_WHITE);
+  Ui::tiny(display, 48, 95, "OPEN");
+
+  for (int i = 0; i < appCount; ++i) {
+    const int x = 32 - appCount * 7 / 2 + i * 7 + 2;
+    if (i == selected)
+      display.fillRect(x - 1, 121, 5, 5, SSD1306_WHITE);
+    else
+      display.fillRect(x, 122, 2, 2, SSD1306_WHITE);
+  }
 }

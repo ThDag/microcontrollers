@@ -1,353 +1,178 @@
+#include "Tetris.h"
 #include "App.h"
-
-#include <cstdio>
-#include <cstring>
+#include "Icons.h"
+#include "Store.h"
+#include "Ui.h"
 
 namespace {
-// Logical screen after rotation: 64 × 128.
-// Board: 10 columns × 20 rows, with 6-pixel cells.
-constexpr int COLS = 10;
-constexpr int ROWS = 20;
-constexpr int CELL = 6;
-constexpr int BOARD_X = 2;
-constexpr int BOARD_Y = 4;
+using namespace Tetris;
+constexpr int White = SSD1306_WHITE, Black = SSD1306_BLACK;
+constexpr int CellSize = 5, Left = 1, Top = 26, Side = 54;
+constexpr uint32_t SwapHoldMs = 300;
+constexpr char BestKey[] = "tetris";
 
-bool board[ROWS][COLS] = {};
+enum class Screen { Title, Playing, Paused, Result };
+Screen screen;
+Game game;
+uint32_t best, lastUpdate, endedAt;
+bool record, swapArmed;
 
-enum class State { Playing, GameOver };
-
-State state = State::Playing;
-
-uint32_t score = 0;
-uint32_t bestScore = 0; // Resets when power is removed.
-uint32_t lines = 0;
-uint32_t lastFall = 0;
-uint32_t gameOverTime = 0;
-
-// ---------- Pieces ----------
-
-// I, O, T, S, Z, J, L.
-// Each piece contains four occupied cells.
-constexpr int8_t SHAPES[7][4][2] = {
-    {{0, 1}, {1, 1}, {2, 1}, {3, 1}}, {{1, 0}, {2, 0}, {1, 1}, {2, 1}},
-    {{1, 0}, {0, 1}, {1, 1}, {2, 1}}, {{1, 0}, {2, 0}, {0, 1}, {1, 1}},
-    {{0, 0}, {1, 0}, {1, 1}, {2, 1}}, {{0, 0}, {0, 1}, {1, 1}, {2, 1}},
-    {{2, 0}, {0, 1}, {1, 1}, {2, 1}}};
-
-struct Piece {
-  int type = 0;
-  int rotation = 0;
-  int x = 3;
-  int y = 0;
-};
-
-Piece active;
-
-int nextType = 0;
-int bag[7];
-int bagIndex = 7;
-
-uint32_t level() { return lines / 10 + 1; }
-
-uint32_t fallInterval() {
-  uint32_t speedLevel = level() - 1;
-  if (speedLevel > 10)
-    speedLevel = 10;
-
-  return 700 - speedLevel * 55;
+void open() {
+  best = Store::get(BestKey);
+  screen = Screen::Title;
 }
 
-// Each shuffled bag contains all seven pieces.
-int takePiece() {
-  if (bagIndex >= 7) {
-    for (int i = 0; i < 7; ++i) {
-      bag[i] = i;
-    }
-
-    for (int i = 6; i > 0; --i) {
-      int j = random(i + 1);
-      int temp = bag[i];
-      bag[i] = bag[j];
-      bag[j] = temp;
-    }
-
-    bagIndex = 0;
-  }
-
-  return bag[bagIndex++];
+void start() {
+  game.start(esp_random());
+  swapArmed = false;
+  screen = Screen::Playing;
 }
 
-void cellPosition(const Piece &p, int index, int &x, int &y) {
-  x = SHAPES[p.type][index][0];
-  y = SHAPES[p.type][index][1];
-
-  // The square piece does not rotate.
-  if (p.type != 1) {
-    int size = p.type == 0 ? 4 : 3;
-
-    for (int r = 0; r < p.rotation; ++r) {
-      int previousX = x;
-      x = y;
-      y = size - 1 - previousX;
-    }
-  }
-
-  x += p.x;
-  y += p.y;
+void pause() {
+  if (screen == Screen::Playing)
+    screen = Screen::Paused;
 }
 
-bool fits(const Piece &p) {
-  for (int i = 0; i < 4; ++i) {
-    int x, y;
-    cellPosition(p, i, x, y);
-
-    if (x < 0 || x >= COLS || y >= ROWS)
-      return false;
-    if (y >= 0 && board[y][x])
-      return false;
-  }
-
-  return true;
-}
-
-// ---------- Game logic ----------
-
-void endGame(uint32_t now) {
-  state = State::GameOver;
-  gameOverTime = now;
-
-  if (score > bestScore)
-    bestScore = score;
-}
-
-void spawnPiece(uint32_t now) {
-  active.type = nextType;
-  active.rotation = 0;
-  active.x = 3;
-  active.y = 0;
-
-  nextType = takePiece();
-  lastFall = now;
-
-  if (!fits(active))
-    endGame(now);
-}
-
-void startGame(uint32_t now) {
-  memset(board, 0, sizeof(board));
-
-  score = 0;
-  lines = 0;
-  bagIndex = 7;
-  state = State::Playing;
-
-  // The time of the start press varies the piece sequence.
-  randomSeed(micros());
-
-  nextType = takePiece();
-  spawnPiece(now);
-}
-
-void moveHorizontal(int direction) {
-  Piece candidate = active;
-  candidate.x += direction;
-
-  if (fits(candidate))
-    active = candidate;
-}
-
-void rotateCounterclockwise() {
-  Piece candidate = active;
-  candidate.rotation = (candidate.rotation + 1) % 4;
-
-  // Simple horizontal wall kicks.
-  const int offsets[] = {0, -1, 1, -2, 2};
-
-  for (int offset : offsets) {
-    candidate.x = active.x + offset;
-
-    if (fits(candidate)) {
-      active = candidate;
-      return;
-    }
-  }
-}
-
-void clearLines() {
-  int cleared = 0;
-
-  for (int y = ROWS - 1; y >= 0; --y) {
-    bool full = true;
-
-    for (int x = 0; x < COLS; ++x) {
-      if (!board[y][x]) {
-        full = false;
-        break;
-      }
-    }
-
-    if (!full)
-      continue;
-
-    // Shift everything above the cleared row down.
-    for (int row = y; row > 0; --row) {
-      for (int x = 0; x < COLS; ++x) {
-        board[row][x] = board[row - 1][x];
-      }
-    }
-
-    for (int x = 0; x < COLS; ++x) {
-      board[0][x] = false;
-    }
-
-    ++cleared;
-    ++y; // Recheck the row that shifted into this position.
-  }
-
-  const uint16_t points[] = {0, 100, 300, 500, 800};
-
-  score += uint32_t(points[cleared]) * level();
-  lines += cleared;
-}
-
-void lockPiece(uint32_t now) {
-  // Check every cell before writing to the board.
-  for (int i = 0; i < 4; ++i) {
-    int x, y;
-    cellPosition(active, i, x, y);
-
-    if (y < 0) {
-      endGame(now);
-      return;
-    }
-  }
-
-  for (int i = 0; i < 4; ++i) {
-    int x, y;
-    cellPosition(active, i, x, y);
-    board[y][x] = true;
-  }
-
-  clearLines();
-  spawnPiece(now);
-}
-
-void fallOneRow(uint32_t now) {
-  Piece candidate = active;
-  ++candidate.y;
-
-  if (fits(candidate)) {
-    active = candidate;
-  } else {
-    lockPiece(now);
-  }
-}
-
-void hardDrop(uint32_t now) {
-  Piece candidate = active;
-  int distance = 0;
-
-  while (true) {
-    ++candidate.y;
-
-    if (!fits(candidate))
-      break;
-
-    active = candidate;
-    ++distance;
-  }
-
-  score += uint32_t(distance) * 2;
-  lockPiece(now);
-}
-
-// ---------- Display ----------
-
-void drawCell(Adafruit_SSD1306 &display, int x, int y) {
-  if (x < 0 || x >= COLS || y < 0 || y >= ROWS)
-    return;
-
-  // One-pixel gaps keep adjacent blocks distinguishable.
-  display.fillRect(BOARD_X + x * CELL, BOARD_Y + y * CELL, CELL - 1, CELL - 1,
-                   SSD1306_WHITE);
-}
-
-void drawGame(Adafruit_SSD1306 &display) {
-  display.drawRect(BOARD_X - 1, BOARD_Y - 1, COLS * CELL + 2, ROWS * CELL + 2,
-                   SSD1306_WHITE);
-
-  for (int y = 0; y < ROWS; ++y) {
-    for (int x = 0; x < COLS; ++x) {
-      if (board[y][x])
-        drawCell(display, x, y);
-    }
-  }
-
-  for (int i = 0; i < 4; ++i) {
-    int x, y;
-    cellPosition(active, i, x, y);
-    drawCell(display, x, y);
-  }
-}
-
-void centeredText(Adafruit_SSD1306 &display, int y, const char *text) {
-  int16_t x1, y1;
-  uint16_t width, height;
-
-  display.getTextBounds(text, 0, 0, &x1, &y1, &width, &height);
-  display.setCursor((display.width() - static_cast<int>(width)) / 2 - x1, y);
-  display.print(text);
-}
-
-void centeredNumber(Adafruit_SSD1306 &display, int y, uint32_t value) {
-  char buffer[11];
-  snprintf(buffer, sizeof(buffer), "%lu", static_cast<unsigned long>(value));
-  centeredText(display, y, buffer);
-}
-
-void draw(Adafruit_SSD1306 &display) {
-  if (state == State::Playing) {
-    drawGame(display);
-    return;
-  }
-
-  display.drawRect(0, 0, 64, 128, SSD1306_WHITE);
-  centeredText(display, 10, "GAME OVER");
-  display.drawFastHLine(5, 23, 54, SSD1306_WHITE);
-  centeredText(display, 32, "SCORE");
-  centeredNumber(display, 44, score);
-  centeredText(display, 62, "BEST");
-  centeredNumber(display, 74, bestScore);
-  centeredText(display, 99, "D4 TO");
-  centeredText(display, 112, "RETRY");
-}
-
-void open() { startGame(millis()); }
-
-void update(const Buttons &buttons, uint32_t now) {
-  const ButtonInput &drop = buttons[ButtonId::RightDown];
-  if (state == State::GameOver) {
-    if (now - gameOverTime >= 500 && drop.pressed)
-      startGame(now);
-    return;
-  }
-
+void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
   const ButtonInput &left = buttons[ButtonId::LeftUp];
   const ButtonInput &right = buttons[ButtonId::LeftDown];
+  const ButtonInput &turn = buttons[ButtonId::RightUp];
   if (left.action() && !right.held)
-    moveHorizontal(-1);
+    game.move(-1);
   if (right.action() && !left.held)
-    moveHorizontal(1);
-  if (buttons[ButtonId::RightUp].pressed)
-    rotateCounterclockwise();
+    game.move(1);
+  // A tap turns at once. Keep holding to swap the piece instead.
+  if (turn.pressed) {
+    game.rotate();
+    swapArmed = true;
+  } else if (swapArmed && turn.heldFor(now) >= SwapHoldMs) {
+    game.swapHeld();
+    swapArmed = false;
+  }
+  if (buttons[ButtonId::RightDown].pressed)
+    game.hardDrop();
+  else
+    game.step(elapsed);
 
-  if (drop.pressed) {
-    hardDrop(now);
-  } else if (now - lastFall >= fallInterval()) {
-    lastFall = now;
-    fallOneRow(now);
+  if (game.over) {
+    screen = Screen::Result;
+    endedAt = now;
+    record = game.score > best;
+    if (record) {
+      best = game.score;
+      Store::put(BestKey, best);
+    }
   }
 }
+
+void update(const Buttons &buttons, uint32_t now) {
+  const uint32_t elapsed = min<uint32_t>(now - lastUpdate, 100);
+  lastUpdate = now;
+  const bool go = buttons[ButtonId::RightDown].pressed;
+  switch (screen) {
+    case Screen::Playing:
+      return play(buttons, now, elapsed);
+    case Screen::Paused:
+      if (go)
+        screen = Screen::Playing;
+      else if (buttons[ButtonId::RightUp].pressed)
+        start();
+      return;
+    case Screen::Result:
+      if (now - endedAt < 600)
+        return;
+    // fall through
+    case Screen::Title:
+      if (go)
+        start();
+  }
 }
 
-extern const App tetrisApp = {"Tetris", open, update, draw};
+void preview(Adafruit_SSD1306 &d, int y, int8_t type) {
+  const Piece piece = {type, 0, 0, 0};
+  const int x = type == 0 || type == 1 ? Side : Side + 1;
+  for (int i = 0; i < 4; ++i) {
+    const Cell c = piece.cell(i);
+    d.fillRect(x + c.x * 2, y + c.y * 2, 2, 2, White);
+  }
+}
+
+void drawPiece(Adafruit_SSD1306 &d, const Piece &piece, bool solid) {
+  for (int i = 0; i < 4; ++i) {
+    const Cell c = piece.cell(i);
+    if (c.y < Hidden)
+      continue;
+    const int x = Left + c.x * CellSize, y = Top + (c.y - Hidden) * CellSize;
+    if (solid)
+      d.fillRect(x, y, 4, 4, White);
+    else
+      d.drawRect(x, y, 4, 4, White);
+  }
+}
+
+void drawGame(Adafruit_SSD1306 &d) {
+  Ui::tiny(d, 0, 0, "SCORE");
+  d.setCursor(0, 8);
+  d.print(game.score);
+  char text[12];
+  snprintf(text, sizeof(text), "LV %d", game.level());
+  Ui::tiny(d, 44, 0, text);
+  snprintf(text, sizeof(text), "%lu", static_cast<unsigned long>(game.lines));
+  Ui::tiny(d, 44, 10, text);
+
+  d.drawRect(Left - 1, Top - 2, Columns * CellSize + 2, 103, White);
+  for (int y = Hidden; y < Rows; ++y) {
+    const int top = Top + (y - Hidden) * CellSize;
+    if (game.fullRows & (1UL << y)) {
+      // Full rows shrink toward the middle before they disappear.
+      const int half = 25 * game.clearingMs / ClearMs;
+      d.fillRect(Left + 25 - half, top, 2 * half, 4, White);
+      continue;
+    }
+    for (int x = 0; x < Columns; ++x) {
+      if (game.filled(x, y))
+        d.fillRect(Left + x * CellSize, top, 4, 4, White);
+    }
+  }
+  if (!game.clearing()) {
+    drawPiece(d, game.ghost(), false);
+    drawPiece(d, game.active, true);
+  }
+
+  Ui::tiny(d, Side - 1, 26, "NXT");
+  for (int i = 0; i < Upcoming; ++i)
+    preview(d, 35 + i * 9, game.next[i]);
+  Ui::tiny(d, Side - 1, 102, "HLD");
+  if (game.held >= 0)
+    preview(d, 111, game.held);
+}
+
+void draw(Adafruit_SSD1306 &d) {
+  if (screen == Screen::Title) {
+    Ui::icon(d, 16, 2, Icons::Tetris, 2);
+    Ui::centered(d, 40, "TETRIS");
+    Ui::buttonMap(d, 54, "LEFT", "TURN", "RIGHT", "DROP");
+    Ui::centered(d, 87, "BEST");
+    Ui::centered(d, 98, best);
+    Ui::prompt(d, "D4 START");
+    return;
+  }
+  if (screen == Screen::Result) {
+    Ui::centered(d, 6, record ? "NEW BEST!" : "GAME OVER");
+    d.drawFastHLine(5, 18, 54, White);
+    Ui::centered(d, 26, "SCORE");
+    Ui::centered(d, 38, game.score, game.score < 100000 ? 2 : 1);
+    Ui::centered(d, 60, "LINES");
+    Ui::centered(d, 71, game.lines);
+    Ui::centered(d, 85, "BEST");
+    Ui::centered(d, 96, best);
+    Ui::prompt(d, "D4 RETRY");
+    return;
+  }
+  drawGame(d);
+  if (screen == Screen::Paused)
+    Ui::paused(d);
+}
+}
+
+extern const App tetrisApp = {"Tetris", Icons::Tetris, open, update, draw, nullptr, pause};
