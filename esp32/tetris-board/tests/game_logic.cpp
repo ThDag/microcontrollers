@@ -1,4 +1,5 @@
 #include "Buttons.h"
+#include "GameFlow.h"
 #include "Snake.h"
 #include "Tetris.h"
 #undef NDEBUG
@@ -32,6 +33,48 @@ static void testButton() {
   noise.sample(true, 100);
   noise.sample(false, 101);
   assert(!noise.input.held);
+}
+
+// Stand in for Buttons.cpp, which needs the board.
+bool pins[4];
+void Buttons::poll(uint32_t now) {
+  for (int i = 0; i < 4; ++i)
+    buttons[i].sample(pins[i], now);
+}
+
+static void testFlow() {
+  Buttons buttons;
+  GameFlow flow;
+  uint32_t t = 1000;
+  bool ready = true;
+  auto press = [&](int pin) {
+    int events = 0;
+    for (int i = 0; i < 80; ++i) {
+      pins[pin] = i < 40;
+      buttons.poll(++t);
+      events += flow.update(buttons, t, ready);
+    }
+    return events;
+  };
+  const int D1 = 2, D4 = 3;
+  flow.open(t);
+  assert(press(D1) == GameFlow::Option && flow.screen == GameFlow::Title);
+  ready = false;
+  assert(press(D4) == GameFlow::None && flow.screen == GameFlow::Title);
+  ready = true;
+  assert(press(D4) == GameFlow::Start && flow.screen == GameFlow::Playing);
+  assert(press(D1) == GameFlow::None && press(D4) == GameFlow::None);
+  flow.pause();
+  assert(press(D4) == GameFlow::None && flow.screen == GameFlow::Playing);
+  flow.pause();
+  assert(press(D1) == GameFlow::Start && flow.screen == GameFlow::Playing);
+  flow.finish(t);
+  assert(press(D4) == GameFlow::None && flow.screen == GameFlow::Result);
+  t += 600;
+  assert(press(D1) == GameFlow::None && flow.screen == GameFlow::Title);
+  flow.finish(t, 0);
+  flow.pause(); // only play can be paused
+  assert(press(D4) == GameFlow::Start && flow.screen == GameFlow::Playing);
 }
 
 using namespace Tetris;
@@ -176,8 +219,9 @@ static void testSnake() {
 }
 
 int main() {
+  testFlow();
   testButton();
   testTetris();
   testSnake();
-  puts("Button, Tetris and Snake tests passed");
+  puts("Button, game flow, Tetris and Snake tests passed");
 }

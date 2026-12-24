@@ -1,5 +1,6 @@
 #include "Tetris.h"
 #include "App.h"
+#include "GameFlow.h"
 #include "Icons.h"
 #include "Store.h"
 #include "Ui.h"
@@ -11,29 +12,24 @@ constexpr int CellSize = 5, Left = 1, Top = 26, Side = 54;
 constexpr uint32_t SwapHoldMs = 300;
 constexpr char BestKey[] = "tetris";
 
-enum class Screen { Title, Playing, Paused, Result };
-Screen screen;
+GameFlow flow;
 Game game;
-uint32_t best, lastUpdate, endedAt;
+uint32_t best;
 bool record, swapArmed;
 
 void open() {
   best = Store::get(BestKey);
-  screen = Screen::Title;
+  flow.open(millis());
 }
 
 void start() {
   game.start(esp_random());
   swapArmed = false;
-  screen = Screen::Playing;
 }
 
-void pause() {
-  if (screen == Screen::Playing)
-    screen = Screen::Paused;
-}
+void pause() { flow.pause(); }
 
-void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
+void play(const Buttons &buttons, uint32_t now) {
   const ButtonInput &left = buttons[ButtonId::LeftUp];
   const ButtonInput &right = buttons[ButtonId::LeftDown];
   const ButtonInput &turn = buttons[ButtonId::RightUp];
@@ -52,11 +48,10 @@ void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
   if (buttons[ButtonId::RightDown].pressed)
     game.hardDrop();
   else
-    game.step(elapsed);
+    game.step(flow.elapsedMs);
 
   if (game.over) {
-    screen = Screen::Result;
-    endedAt = now;
+    flow.finish(now);
     record = game.score > best;
     if (record) {
       best = game.score;
@@ -66,25 +61,11 @@ void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
 }
 
 void update(const Buttons &buttons, uint32_t now) {
-  const uint32_t elapsed = min<uint32_t>(now - lastUpdate, 100);
-  lastUpdate = now;
-  const bool go = buttons[ButtonId::RightDown].pressed;
-  switch (screen) {
-    case Screen::Playing:
-      return play(buttons, now, elapsed);
-    case Screen::Paused:
-      if (go)
-        screen = Screen::Playing;
-      else if (buttons[ButtonId::RightUp].pressed)
-        start();
-      return;
-    case Screen::Result:
-      if (now - endedAt < 600)
-        return;
-    // fall through
-    case Screen::Title:
-      if (go)
-        start();
+  if (flow.screen == GameFlow::Playing) {
+    flow.update(buttons, now);
+    play(buttons, now);
+  } else if (flow.update(buttons, now) == GameFlow::Start) {
+    start();
   }
 }
 
@@ -148,29 +129,28 @@ void drawGame(Adafruit_SSD1306 &d) {
 }
 
 void draw(Adafruit_SSD1306 &d) {
-  if (screen == Screen::Title) {
-    Ui::icon(d, 16, 2, Icons::Tetris, 2);
-    Ui::centered(d, 40, "TETRIS");
-    Ui::buttonMap(d, 54, "LEFT", "TURN", "RIGHT", "DROP");
-    Ui::centered(d, 87, "BEST");
-    Ui::centered(d, 98, best);
-    Ui::prompt(d, "D4 START");
+  if (flow.screen == GameFlow::Title) {
+    Ui::sprite(d, 16, 0, 16, Icons::Tetris, 2);
+    Ui::centered(d, 36, "TETRIS");
+    Ui::buttonMap(d, 49, "LEFT", "TURN", "RIGHT", "DROP");
+    Ui::best(d, 87, best);
+    Ui::menuHint(d, 102);
+    Ui::prompt(d, "START");
     return;
   }
-  if (screen == Screen::Result) {
-    Ui::centered(d, 6, record ? "NEW BEST!" : "GAME OVER");
-    d.drawFastHLine(5, 18, 54, White);
-    Ui::centered(d, 26, "SCORE");
-    Ui::centered(d, 38, game.score, game.score < 100000 ? 2 : 1);
-    Ui::centered(d, 60, "LINES");
-    Ui::centered(d, 71, game.lines);
-    Ui::centered(d, 85, "BEST");
-    Ui::centered(d, 96, best);
-    Ui::prompt(d, "D4 RETRY");
+  if (flow.screen == GameFlow::Result) {
+    Ui::title(d, record ? "NEW BEST!" : "GAME OVER");
+    Ui::centered(d, 20, "SCORE");
+    Ui::centered(d, 31, game.score, game.score < 100000 ? 2 : 1);
+    Ui::centered(d, 52, "LINES");
+    Ui::centered(d, 63, game.lines);
+    Ui::best(d, 80, best);
+    Ui::hint(d, 97, ButtonId::RightUp, "Title");
+    Ui::prompt(d, "RETRY");
     return;
   }
   drawGame(d);
-  if (screen == Screen::Paused)
+  if (flow.screen == GameFlow::Paused)
     Ui::paused(d);
 }
 }

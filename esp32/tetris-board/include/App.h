@@ -19,6 +19,4 @@ struct App {
   bool (*needsRedraw)();
   // Return true while the app is in use without anyone touching a button.
   bool (*keepAwake)();
-  // Use the right buttons for the menu shortcut instead of the left.
-  bool homeOnRight;
 };

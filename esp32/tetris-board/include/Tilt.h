@@ -48,16 +48,23 @@ public:
     gravity.y += g.z * dx - g.x * dz;
     gravity.z += g.x * dy - g.y * dx;
     // Keep repeated fast turns from growing the estimated vector.
-    const float length = sqrtf(gravity.x * gravity.x + gravity.y * gravity.y +
-                               gravity.z * gravity.z);
-    gravity.x /= length;
-    gravity.y /= length;
-    gravity.z /= length;
+    const float size = length(gravity);
+    gravity.x /= size;
+    gravity.y /= size;
+    gravity.z /= size;
     if (steadyGravity) {
       const float correction = dt / (0.16f + dt);
       gravity.x += (a.x - gravity.x) * correction;
       gravity.y += (a.y - gravity.y) * correction;
       gravity.z += (a.z - gravity.z) * correction;
+    }
+    // Hands never hold quite still while calibrating. Whenever the board is
+    // almost at rest, keep improving the estimate of what no turning reads as.
+    if (fabsf(w.x - bias.x) < 3 && fabsf(w.y - bias.y) < 3 && fabsf(w.z - bias.z) < 3) {
+      const float part = dt / 2.5f;
+      bias.x += (w.x - bias.x) * part;
+      bias.y += (w.y - bias.y) * part;
+      bias.z += (w.z - bias.z) * part;
     }
   }
 
@@ -74,7 +81,33 @@ public:
     return {axis(x), axis(y)};
   }
 
+  // 1 in the resting position, 0 on edge, -1 turned over.
+  float facing() const {
+    return ready() ? (gravity.x * center.x + gravity.y * center.y + gravity.z * center.z) /
+                         (length(center) * length(gravity)) : 1;
+  }
+  // Clockwise degrees per second as seen by someone facing the screen.
+  float spin(GyroRates w) const { return ready() ? bias.z - w.z : 0; }
+  // Degrees per second to the right around the vertical, however the board is
+  // held. Wrists mix turning with rolling, so a partly vertical turn counts in
+  // full up to the board's whole movement.
+  float turn(GyroRates w) const {
+    if (!ready())
+      return 0;
+    const Acceleration v = {w.x - bias.x, w.y - bias.y, w.z - bias.z};
+    const float right = -(v.x * gravity.x + v.y * gravity.y + v.z * gravity.z) / length(gravity);
+    return copysignf(fminf(fabsf(right) * 1.4f, length(v)), right);
+  }
+  // How roughly the board is moving: near 0 at rest, above 1 when shaken.
+  float jolt(GyroRates w, Acceleration a) const {
+    if (!ready())
+      return 0;
+    const Acceleration turn = {w.x - bias.x, w.y - bias.y, w.z - bias.z};
+    return length(turn) / 300 + fabsf(length(a) - 1) * 1.2f;
+  }
+
 private:
+  static float length(Acceleration v) { return sqrtf(v.x * v.x + v.y * v.y + v.z * v.z); }
   static float axis(float component) {
     // Ignore about two degrees of tremor. Full travel at about 18 degrees.
     const float amount = (fabsf(component) - 0.035f) / 0.275f;

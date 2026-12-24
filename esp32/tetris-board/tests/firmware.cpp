@@ -29,9 +29,13 @@ uint32_t wakeAt = 0;
 int wakePin = 0;
 uint32_t seed = 12345;
 float tiltX = 0, tiltY = 0; // g on the controller's axes
+float turnRate = 0;         // degrees per second to the right, lying flat
 uint32_t busBytes = 0;
 uint32_t longestLoopUs = 0;
 bool panelFails = false;
+float micVolume = 0;
+float worstStep = 0; // largest jump between published samples
+int published = 0;
 const char *shots = nullptr;
 
 struct Panel {
@@ -87,6 +91,7 @@ void imuRead(uint8_t *data, size_t n) {
   };
   // Inverse of BoardGyro::toControllerFrame for a sensor at rest.
   const float ax = -tiltX, ay = tiltY, az = sqrtf(1 - tiltX * tiltX - tiltY * tiltY);
+  put(0x26, -turnRate / 0.0175f);
   put(0x28, -ay / 0.000061f);
   put(0x2A, ax / 0.000061f);
   put(0x2C, az / 0.000061f);
@@ -112,10 +117,11 @@ void press(int pin, uint32_t ms = 60) {
   run(60);
 }
 
-void home(int a = D6, int b = D8) {
-  down[a] = down[b] = true;
+// The same gesture has to leave every app.
+void home() {
+  down[D6] = down[D8] = true;
   run(900);
-  down[a] = down[b] = false;
+  down[D6] = down[D8] = false;
   run(300);
 }
 
@@ -191,16 +197,16 @@ size_t TwoWire::readBytes(uint8_t *data, size_t n) {
 }
 
 int i2s_read(int, void *data, size_t size, size_t *count, int) {
-  static uint32_t last = 0;
-  static float phase = 0;
-  *count = 0;
-  if (millis() - last < 40)
-    return ESP_OK;
-  last = millis();
+  static uint64_t taken = 0;
+  const uint64_t made = clockUs * 16 / 1000;
+  if (made - taken > 2560)
+    taken = made - 2560; // older audio was overwritten
+  const size_t n = min<uint64_t>(size / 2, made - taken) & ~1;
   auto *samples = static_cast<int16_t *>(data);
-  for (size_t i = 0; i < size / 2; ++i, phase += 0.11f)
-    samples[i] = 6000 * sinf(phase) * sinf(phase / 9);
-  *count = size;
+  for (size_t i = 0; i < n; ++i) // the ESP32 swaps each pair
+    samples[i ^ 1] = -600 + micVolume * sinf((taken + i) % 160 * 0.0392699f * 5);
+  taken += n;
+  *count = n * 2;
   return ESP_OK;
 }
 
@@ -214,7 +220,15 @@ void stop() { open = false; }
 const char *password() { return "mic12345"; }
 bool listening() { return false; }
 void setMuted(bool) {}
-void publish(const MicAudio::Frame &) {}
+void publish(const MicAudio::Frame &frame) {
+  static int previous = 0;
+  for (int sample : frame.samples) {
+    if (published > 5)
+      worstStep = max(worstStep, fabsf(sample - previous));
+    previous = sample;
+  }
+  ++published;
+}
 void notifyMuted() {}
 }
 namespace BluetoothMouse {
@@ -232,7 +246,7 @@ int main(int argc, char **argv) {
   setup();
   run(400);
   shot("launcher");
-  const std::string menu = screenText();
+  const std::string firstMenu = screenText();
   assert(panel.on && panel.contrast == 207);
   assert(litPixels() > 300 && litPixels() < 3000);
 
@@ -249,7 +263,116 @@ int main(int argc, char **argv) {
   run(300);
   press(D6);
   run(300);
-  assert(screenText() == menu);
+  assert(screenText() == firstMenu);
+
+  // Lighthouse: two pages to read, then row, aim, sound the horn and pause.
+  press(D4);
+  run(800);
+  shot("lighthouse-title");
+  press(D4);
+  run(500);
+  shot("lighthouse-oars");
+  press(D4);
+  run(2500);
+  shot("lighthouse-story");
+  press(D4);
+  run(300);
+  shot("lighthouse-start");
+  longestLoopUs = 0;
+  down[D6] = down[D1] = true;
+  run(3500);
+  down[D6] = down[D1] = false;
+  shot("lighthouse-row");
+  turnRate = 35;
+  run(900);
+  turnRate = 0;
+  shot("lighthouse-aim");
+  down[D1] = down[D4] = true; // both right buttons
+  run(500);
+  shot("lighthouse-horn");
+  down[D1] = down[D4] = false;
+  run(6000);
+  const std::string beforeBlast = screenText();
+  micVolume = 6000;
+  run(400);
+  micVolume = 0;
+  shot("lighthouse-blow");
+  assert(screenText() != beforeBlast);
+  printf("Longest wait on the bus in Lighthouse: %.1f ms\n", longestLoopUs / 1000.0);
+  assert(longestLoopUs < 5000);
+  down[D6] = down[D8] = true;
+  run(450);
+  down[D6] = down[D8] = false;
+  run(200);
+  shot("lighthouse-paused");
+  const std::string calm = screenText();
+  run(3000);
+  assert(screenText() == calm);
+  press(D4);
+  run(500);
+  assert(screenText() != calm);
+  home();
+  assert(screenText() == firstMenu);
+
+  // With two nights cleared, the third is offered. Drifting there gets you eaten.
+  flash["tilt-games/lh0"] = 3 | 7 << 8;
+  flash["tilt-games/lh1"] = 1 | 3 << 8;
+  press(D4);
+  run(800);
+  shot("lighthouse-third");
+  press(D4);
+  run(500);
+  press(D4);
+  down[D6] = down[D1] = true;
+  run(3500);
+  down[D6] = down[D1] = false;
+  std::string last;
+  for (int i = 0; i < 150; ++i) { // the result is the first picture to stay still
+    run(1000);
+    const std::string next = screenText();
+    if (next == last)
+      break;
+    last = next;
+    assert(i < 149);
+  }
+  shot("lighthouse-sunk");
+  assert(flash["tilt-games/lh1"] == (1 | 3 << 8) && !flash.count("tilt-games/lh2"));
+  home();
+  press(D8);
+  run(300);
+  const std::string panicMenu = screenText();
+
+  // Panic: play until all twelve commands have been on screen, tilting,
+  // shaking and blowing along, then leave with the usual gesture.
+  press(D4);
+  run(800);
+  shot("panic-title");
+  press(D4);
+  run(500);
+  shot("panic-ready");
+  longestLoopUs = 0;
+  for (int i = 0; i < 90; ++i) {
+    tiltX = i % 9 < 3 ? 0.25f : i % 9 < 6 ? -0.25f : 0;
+    micVolume = i % 2 ? 6000 : 10;
+    run(430);
+    char name[24];
+    snprintf(name, sizeof(name), "panic-%02d", i);
+    shot(name);
+    press(i % 2 ? D8 : D6, 30);
+    if (flash.count("tilt-games/panic"))
+      flash["tilt-games/panic"] = 1;
+    if (i % 5 == 0)
+      press(D4, 30);
+  }
+  // Bus time between two button readings while the screen is changing.
+  printf("Longest wait on the bus: %.1f ms\n", longestLoopUs / 1000.0);
+  assert(longestLoopUs < 5000);
+  tiltX = micVolume = 0;
+  home();
+  assert(screenText() == panicMenu);
+  press(D8);
+  run(300);
+  const std::string menu = screenText();
 
   // Tetris: title, play, pause, resume, top out, record saved.
   press(D4);
@@ -318,42 +441,11 @@ int main(int argc, char **argv) {
   home();
 
   press(D8);
-  press(D4);
-  run(800);
-  press(D4);
-  longestLoopUs = 0;
-  run(1500);
-  shot("jetpack");
-  // Bus time between two button readings while the whole screen scrolls.
-  printf("Longest wait on the bus: %.1f ms\n", longestLoopUs / 1000.0);
-  assert(longestLoopUs < 5000);
-  home();
-
-  // A quick tap during the busiest animation still registers.
-  press(D4);
-  run(800);
-  press(D4);
-  run(500);
-  int seen = 0;
-  for (int i = 0; i < 20; ++i) {
-    const std::string before = screenText();
-    press(D1, 12); // pause
-    run(40);
-    const std::string a = screenText();
-    run(200);
-    const std::string b = screenText();
-    seen += a == b;
-    press(D1, 40); // restart
-    run(100);
-  }
-  assert(seen == 20);
-  home();
-
-  press(D6);
-  press(D6);
-  press(D6);
-  press(D6);
-  // Wrapped from Jetpack back to Tetris, Settings.
+  press(D8);
+  press(D8);
+  run(300);
+  shot("buttons-icon");
+  press(D8);
   run(300);
   shot("settings-icon");
   press(D4);
@@ -373,9 +465,17 @@ int main(int argc, char **argv) {
   press(D4);
   run(300);
   assert(MicNetwork::open);
-  run(200000); // never sleeps while streaming
-  assert(panel.on && naps == 0);
+  micVolume = 200;
+  run(500);
+  published = 0;
+  worstStep = 0;
+  run(5000);
+  // In order, an 800 Hz tone at volume 8 never jumps far between samples.
+  assert(published > 100 && worstStep < 600);
   shot("mic");
+  micVolume = 0;
+  run(195000); // never sleeps while streaming
+  assert(panel.on && naps == 0);
   home();
   assert(!MicNetwork::open);
 
@@ -398,7 +498,8 @@ int main(int argc, char **argv) {
   press(D4);
   run(2000);
   shot("mouse");
-  home(D1, D4);
+  home();
+  assert(bluetooth);
   naps = 0;
   run(130000);
   assert(!panel.on && naps == 0);

@@ -28,6 +28,7 @@
 const button = document.querySelector('button');
 const label = document.querySelector('#status');
 const pen = document.querySelector('canvas').getContext('2d');
+const RATE = 16000;
 let active;
 
 function meter(samples) {
@@ -65,13 +66,38 @@ function watch(s) {
   }, 4000);
 }
 
+// Converts to the phone's own rate as one continuous signal. If the browser
+// converts each 40 ms message by itself, the seams buzz 25 times a second.
+function resample(s, input, step) {
+  const all = new Float32Array(s.tail.length + input.length);
+  all.set(s.tail);
+  all.set(input, s.tail.length);
+  const out = [];
+  let at = s.at;
+  for (; at + 2 < all.length; at += step) {
+    const i = Math.floor(at), t = at - i;
+    const a = all[i - 1], b = all[i], c = all[i + 1], d = all[i + 2];
+    out.push(b + 0.5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))));
+  }
+  const used = Math.floor(at) - 1; // keep the neighbors the next message needs
+  s.tail = all.slice(used);
+  s.at = at - used;
+  return out;
+}
+
+function restart(s) {
+  s.tail = new Float32Array(3);
+  s.at = 1;
+  s.next = 0;
+}
+
 function receive(s, data) {
   if (active !== s) return;
   watch(s);
   if (data === 'muted') {
     for (const source of s.playing) source.stop();
     s.playing.clear();
-    s.next = 0;
+    restart(s);
     label.textContent = 'Muted on board';
     meter();
     return;
@@ -79,33 +105,54 @@ function receive(s, data) {
   const audio = s.audio;
   if (audio.state !== 'running') return;
   const now = audio.currentTime;
-  // Leave a short cushion for Wi-Fi jitter and discard excess queued audio.
-  if (s.next > now + 0.24) return;
-  if (s.next < now + 0.01) s.next = now + 0.10;
   const pcm = new Int16Array(data);
-  const buffer = audio.createBuffer(1, pcm.length, 16000);
-  const samples = buffer.getChannelData(0);
-  for (let i = 0; i < pcm.length; i++) samples[i] = pcm[i] / 32768;
-  meter(samples);
+  const input = Float32Array.from(pcm, v => v / 32768);
+
+  const fresh = s.next < now + 0.01;
+  if (fresh) {
+    // Playback ran dry. Wait longer from now on to ride out this Wi-Fi.
+    if (s.next) s.cushion = Math.min(0.8, s.cushion + 0.1);
+    restart(s);
+    s.next = Math.ceil((now + s.cushion) * audio.sampleRate) / audio.sampleRate;
+    s.waiting = s.cushion;
+  }
+  const waiting = s.next - now;
+  if (waiting > s.cushion + 0.6) return;
+  // The two clocks never match exactly. Drift back to the cushion by changing
+  // speed by less than half a percent, which is too little to hear.
+  s.waiting += (waiting - s.waiting) * 0.03;
+  const nudge = Math.max(-0.004, Math.min(0.004, (s.waiting - s.cushion) * 0.03));
+  const samples = resample(s, input, RATE / audio.sampleRate * (1 + nudge));
+  if (fresh) for (let i = 0; i < 240; i++) samples[i] *= i / 240;
+
+  const buffer = audio.createBuffer(1, samples.length, audio.sampleRate);
+  buffer.getChannelData(0).set(samples);
+  meter(input);
   const source = audio.createBufferSource();
   source.buffer = buffer;
-  source.connect(audio.destination);
+  source.connect(s.output);
   source.onended = () => s.playing.delete(source);
   s.playing.add(source);
   source.start(s.next);
-  s.next += buffer.duration;
+  s.next += samples.length / audio.sampleRate;
   if (label.textContent !== 'Live') label.textContent = 'Live';
 }
 
 button.onclick = async () => {
   if (active) return stop();
-  const s = active = { playing: new Set(), next: 0 };
+  const s = active = { playing: new Set(), cushion: 0.25 };
+  restart(s);
   button.textContent = 'Stop';
   button.setAttribute('aria-pressed', 'true');
   label.textContent = 'Connecting…';
   watch(s);
   try {
     s.audio = new (window.AudioContext || window.webkitAudioContext)();
+    // Nothing above 8 kHz is real at this sample rate, so filter it out.
+    s.output = s.audio.createBiquadFilter();
+    s.output.type = 'lowpass';
+    s.output.frequency.value = 7200;
+    s.output.connect(s.audio.destination);
     await s.audio.resume();
     if (active !== s) return;
     const socket = s.socket = new WebSocket('ws://' + location.host + '/audio');

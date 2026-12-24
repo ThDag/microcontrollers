@@ -29,9 +29,9 @@ void pause() { game.pause(); }
 bool keepAwake() { return game.screen == TiltGame::Playing; }
 
 void update(const Buttons &buttons, uint32_t now) {
-  const bool advancing = game.screen == TiltGame::Result && buttons[ButtonId::RightDown].pressed;
+  const bool advancing = game.screen == TiltGame::Result;
   const TiltGame::Event event = game.update(buttons, now);
-  if (event == TiltGame::Select)
+  if (event == TiltGame::Option)
     course = (course + 1) % (unlocked + 1);
   if (event == TiltGame::Start) {
     if (advancing)
@@ -126,8 +126,11 @@ void board(Adafruit_SSD1306 &d) {
   if (radius == 3)
     d.drawPixel(x - 1, y - 1, Black);
   const char *hint = run.sinkingMs ? "+3 SEC" : run.unlocked() ? "TO FINISH"
-                   : braking ? "BRAKING" : run.timeMs < 1600 ? "D1 PAUSE" : "GET 3 GEMS";
-  centered(d, 121, hint);
+                   : braking ? "BRAKING" : "GET 3 GEMS";
+  if (run.timeMs < 1600)
+    Ui::menuHint(d, 121);
+  else
+    centered(d, 121, hint);
 }
 
 void draw(Adafruit_SSD1306 &d) {
@@ -150,18 +153,22 @@ void draw(Adafruit_SSD1306 &d) {
     d.print(F("PAR  "));
     d.print(run.level->par);
     centered(d, 84, record ? "NEW BEST!" : "NICE ROLL");
-    centered(d, 98, "D1 RETRY");
-    prompt(d, last ? "D4 AGAIN" : "D4 NEXT");
+    Ui::hint(d, 98, ButtonId::RightUp, "Title");
+    prompt(d, last ? "AGAIN" : "NEXT");
   } else {
     if (game.screen == TiltGame::Title) {
       centered(d, 1, "GRAVITY");
       centered(d, 13, "MAZE", 2);
       centered(d, 34, levels[course].name);
       char label[12];
-      snprintf(label, sizeof(label), unlocked ? "D1 MAP %d" : "MAP %d", course + 1);
-      centered(d, 46, label);
+      snprintf(label, sizeof(label), "Map %d", course + 1);
+      if (unlocked)
+        Ui::hint(d, 46, ButtonId::RightUp, label);
+      else
+        centered(d, 46, label);
     }
-    game.drawControls(d, "D4 brake");
+    game.drawControls(d);
+    Ui::hint(d, 91, ButtonId::RightDown, "Brake");
   }
 }
 }

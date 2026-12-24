@@ -2,6 +2,7 @@
 #include "BluetoothMouse.h"
 #include "BoardGyro.h"
 #include "Icons.h"
+#include "Ui.h"
 
 namespace {
 constexpr float speeds[] = {0.6f, 1.0f, 1.6f};
@@ -12,7 +13,7 @@ uint8_t speed = 1, orientation = 0;
 MouseMotion motion;
 bool gyroOk, connected, dirty, paused;
 uint32_t lastPoll, lastSample, controlStart;
-bool controlUp, bothRight;
+bool controlUp, bothLeft;
 
 void calibrate(uint32_t now) {
   motion = {};
@@ -33,23 +34,23 @@ void close() {
 }
 
 void controls(const Buttons &buttons, uint32_t now) {
-  const bool up = buttons[ButtonId::RightUp].held;
-  const bool down = buttons[ButtonId::RightDown].held;
+  const bool up = buttons[ButtonId::LeftUp].held;
+  const bool down = buttons[ButtonId::LeftDown].held;
   if (!paused && (up || down)) {
     paused = true;
     controlUp = up;
-    bothRight = false;
+    bothLeft = false;
     controlStart = now;
     motion.pause();
     dirty = true;
   }
   if (up && down)
-    bothRight = true;
+    bothLeft = true;
   if (paused && !up && !down) {
     paused = false;
     dirty = true;
-    // Apply taps on release so holding both right buttons can exit cleanly.
-    if (bothRight)
+    // Apply taps on release so holding both left buttons can exit cleanly.
+    if (bothLeft)
       return;
     if (controlUp) {
       if (now - controlStart >= 700)
@@ -102,8 +103,8 @@ void update(const Buttons &buttons, uint32_t now) {
   controls(buttons, now);
   const MouseDelta delta = sample(now);
   if (connected) {
-    const uint8_t mask = (buttons[ButtonId::LeftUp].held ? 1 : 0) |
-                         (buttons[ButtonId::LeftDown].held ? 2 : 0);
+    const uint8_t mask = (buttons[ButtonId::RightUp].held ? 1 : 0) |
+                         (buttons[ButtonId::RightDown].held ? 2 : 0);
     BluetoothMouse::send(mask, delta);
   }
 }
@@ -113,41 +114,31 @@ bool keepAwake() { return true; }
 
 void draw(Adafruit_SSD1306 &display) {
   dirty = false;
-  display.setCursor(5, 4);
-  display.print(BluetoothMouse::Name);
-  display.drawFastHLine(3, 16, 58, SSD1306_WHITE);
-  display.setCursor(5, 22);
-  display.print(connected ? F("Connected") : F("Pair BLE"));
-  display.setCursor(2, 36);
+  Ui::title(display, BluetoothMouse::Name);
+  Ui::centered(display, 19, connected ? "Connected" : "Pair BLE");
+  display.setCursor(5, 32);
   if (!gyroOk) {
     display.print(F("Gyro error"));
   } else if (paused) {
-    display.print(F("  Paused"));
+    display.print(F(" Paused"));
   } else if (!motion.ready()) {
     display.print(F("Hold still"));
-    display.drawRect(4, 48, 56, 6, SSD1306_WHITE);
-    display.fillRect(5, 49, 54 * motion.progress() / MouseMotion::CalibrationSamples,
+    display.drawRect(4, 43, 56, 6, SSD1306_WHITE);
+    display.fillRect(5, 44, 54 * motion.progress() / MouseMotion::CalibrationSamples,
                      4, SSD1306_WHITE);
   } else {
     display.print(F("Pitch "));
     display.print(pitchNames[orientation]);
   }
-  display.setCursor(5, 60);
-  display.print(F("D6 Left"));
-  display.setCursor(5, 71);
-  display.print(F("D8 Right"));
-  display.setCursor(5, 82);
-  display.print(F("D1 "));
-  display.print(speedNames[speed]);
-  display.setCursor(5, 93);
-  display.print(gyroOk ? F("D4 Recal") : F("D4 Retry"));
-  display.drawFastHLine(3, 104, 58, SSD1306_WHITE);
-  display.setCursor(2, 109);
-  display.print(F("Hold right"));
-  display.setCursor(5, 119);
-  display.print(F("for apps"));
+  Ui::buttonMap(display, 56, speedNames[speed], "CLICK", gyroOk ? "RECAL" : "RETRY", "RIGHT");
+  Ui::pad(display, 1, 90, Ui::only(ButtonId::LeftUp));
+  Ui::tiny(display, 13, 92, "HOLD: PITCH");
+  Ui::pad(display, 1, 100, Ui::only(ButtonId::LeftDown));
+  Ui::tiny(display, 13, 102, "HOLD: MOVE");
+  display.drawFastHLine(2, 114, 60, SSD1306_WHITE);
+  Ui::menuHint(display, 119);
 }
 }
 
 extern const App mouseApp = {"Mouse", Icons::Mouse, open, update, draw,
-                             close, nullptr, needsRedraw, keepAwake, true};
+                             close, nullptr, needsRedraw, keepAwake};

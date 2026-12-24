@@ -1,10 +1,10 @@
 #include "GravityMaze.h"
-#include "Jetpack.h"
 #include "BoardGyro.h"
 #include <cassert>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 
 static float clamp(float value) {
   return fminf(1, fmaxf(-1, value));
@@ -118,51 +118,58 @@ static void testMazeRules() {
   assert(run.count == 1);
 }
 
-static void testJetpack() {
-  Jetpack::Flight normal, slow;
-  normal.start(1);
-  slow.start(1);
-  normal.step(0, false, 700);
-  slow.step(0, true, 700);
-  assert(slow.distance < normal.distance / 2 && slow.energy < 1);
-  const float energy = slow.energy;
-  slow.step(0, false, 200);
-  assert(slow.energy > energy);
-  normal.step(0, false, 8000);
-  assert(normal.crashed); // idle pilot hits the first mine
-
-  for (int seed = 0; seed < 100; ++seed) {
-    Jetpack::Flight f;
-    f.start(seed);
-    for (int frame = 0; frame < 3000 && !f.crashed; ++frame) {
-      const auto &next = f.sections[2];
-      const auto &prev = f.sections[1];
-      assert(!(next.mine && prev.mine));
-      assert(abs(next.center - prev.center) <= 14);
-      assert(next.center - next.halfWidth > 0 && next.center + next.halfWidth < 63);
-      assert(f.passage(0).halfWidth >= 16 && f.passage(127).halfWidth >= 16);
-      float target = next.center + (next.mine ? (next.offset > 0 ? -7 : 7) : next.offset);
-      if (prev.mine && f.row(1) < Jetpack::PilotY + 9)
-        target = prev.center + (prev.offset > 0 ? -7 : 7);
-      f.step(clamp((target - f.x) * 0.085f), false, 33);
-      if (frame == 170) {
-        assert(f.rings == 5 && f.shield && f.chain == 5 && f.bonus == 150);
-        Jetpack::Flight hit = f;
-        hit.step(1, false, 700);
-        assert(!hit.shield && hit.grace > 0 && !hit.crashed);
-        hit.step(1, false, 2500);
-        assert(hit.crashed);
-      }
+static void testGestures() {
+  TiltFilter filter;
+  const GyroRates bias = {1, -2, 0.5f};
+  assert(filter.facing() == 1 && filter.jolt({900, 0, 0}, {}) == 0);
+  for (int i = 0; i < 60; ++i)
+    filter.sample(bias, {0, 0.3f, 0.95f}, 10); // held at an angle
+  assert(filter.facing() > 0.99f && filter.jolt(bias, {0, 0.3f, 0.95f}) < 0.05f);
+  assert(filter.spin({1, -2, -89.5f}) == 90); // clockwise is positive
+  assert(filter.jolt({301, -2, 0.5f}, {0, 0.3f, 1.95f}) > 1.5f);
+  float angle = atan2f(0.3f, 0.95f);
+  auto turn = [&](float degreesPerSecond, int samples) {
+    for (int i = 0; i < samples; ++i) {
+      angle += degreesPerSecond * 0.01f * 0.017453f;
+      filter.sample({1 + degreesPerSecond, -2, 0.5f}, {0, sinf(angle), cosf(angle)}, 10);
     }
-    assert(f.distance > 2800); // reached maximum scroll speed
+  };
+  turn(450, 40);
+  assert(filter.facing() < -0.95f);
+  turn(-450, 40);
+  assert(filter.facing() > 0.9f);
+}
+
+static void testTurning() {
+  // Flat, upright or in between, the same turn of the body reads the same.
+  for (float lean : {0.0f, 0.6f, 1.2f, 1.5708f}) {
+    const Acceleration up = {0, sinf(lean), cosf(lean)};
+    TiltFilter filter;
+    assert(filter.turn({0, 0, -50}) == 0);
+    for (int i = 0; i < 60; ++i)
+      filter.sample({}, up, 10);
+    const float rate = 50; // clockwise from above is negative around "up"
+    const float right = filter.turn({0, -rate * up.y, -rate * up.z});
+    assert(fabsf(right - rate) < 1);
+    assert(fabsf(filter.turn({0, rate * up.y, rate * up.z}) + rate) < 1);
+    assert(fabsf(filter.turn({rate, 0, 0})) < 1); // tipping toward you is not a turn
   }
+  // Moving a little during calibration would leave the lamp drifting.
+  TiltFilter filter;
+  for (int i = 0; i < 60; ++i)
+    filter.sample({0, 0, 2}, {0, 0, 1}, 10);
+  assert(filter.turn({0, 0, 0}) > 1.5f);
+  for (int i = 0; i < 800; ++i)
+    filter.sample({0, 0, 0}, {0, 0, 1}, 10);
+  assert(fabsf(filter.turn({0, 0, 0})) < 0.15f);
 }
 
 int main() {
+  testTurning();
   testRightFacingMount();
   testTilt();
   solveMazes();
   testMazeRules();
-  testJetpack();
-  puts("Tilt, maze and jetpack tests passed");
+  testGestures();
+  puts("Tilt and maze tests passed");
 }

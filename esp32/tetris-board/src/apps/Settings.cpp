@@ -33,8 +33,7 @@ void update(const Buttons &buttons, uint32_t) {
 }
 
 void draw(Adafruit_SSD1306 &d) {
-  Ui::centered(d, 5, "SETTINGS");
-  d.drawFastHLine(4, 17, 56, SSD1306_WHITE);
+  Ui::title(d, "Settings");
   for (int i = 0; i < count; ++i) {
     const int y = 21 + i * 32;
     if (i == selected)
@@ -46,9 +45,8 @@ void draw(Adafruit_SSD1306 &d) {
     Ui::centered(d, y + 16, options[i].labels[options[i].value]);
     d.setTextColor(SSD1306_WHITE);
   }
-  Ui::centered(d, 87, "Hold left");
-  Ui::centered(d, 98, "for menu");
-  Ui::prompt(d, "D4 CHANGE");
+  Ui::menuHint(d, 98);
+  Ui::prompt(d, "CHANGE");
 }
 }
 

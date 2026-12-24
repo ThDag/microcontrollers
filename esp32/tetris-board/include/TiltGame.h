@@ -1,31 +1,31 @@
 #pragma once
 
 #include "App.h"
+#include "GameFlow.h"
 #include "Tilt.h"
 #include <Preferences.h>
 
-class TiltGame {
+// GameFlow plus motion. Play cannot start until the resting position is known.
+class TiltGame : public GameFlow {
 public:
-  enum Screen { Title, Playing, Paused, Result };
-  enum Event { None, Start, Select };
-
   void open();
   void close();
-  void pause();
   Event update(const Buttons &buttons, uint32_t now);
-  void finish(uint32_t now);
-  void drawControls(Adafruit_SSD1306 &display, const char *option) const;
+  void drawControls(Adafruit_SSD1306 &display) const;
+  // What to do while the resting position is not known. Returns false once it is.
+  bool drawWaiting(Adafruit_SSD1306 &display, int y) const;
 
-  Screen screen;
   Tilt tilt;
-  uint32_t elapsedMs;
+  TiltFilter filter;
+  GyroRates rates;
+  Acceleration acceleration;
   Preferences records;
+  // False for a game whose controls are the same at any mounting angle.
+  bool rotates = true;
 
 private:
   void calibrate(uint32_t now);
-  TiltFilter filter;
-  uint32_t lastUpdate, lastPoll, lastSample, finishedAt;
+  uint32_t lastPoll, lastSample;
   bool sensor;
   uint8_t turns;
 };
-

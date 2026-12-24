@@ -14,14 +14,16 @@ void TiltGame::calibrate(uint32_t now) {
   lastPoll = lastSample = now;
   filter = {};
   tilt = {};
+  rates = {};
+  acceleration = {0, 0, 1};
 }
 
 void TiltGame::open() {
   records.begin("tilt-games");
   turns = records.getUChar(RotationKey, 0);
-  screen = Title;
-  lastUpdate = millis();
-  calibrate(lastUpdate);
+  const uint32_t now = millis();
+  GameFlow::open(now);
+  calibrate(now);
 }
 
 void TiltGame::close() {
@@ -29,25 +31,9 @@ void TiltGame::close() {
   records.end();
 }
 
-void TiltGame::pause() {
-  if (screen == Playing)
-    screen = Paused;
-}
-
-void TiltGame::finish(uint32_t now) {
-  screen = Result;
-  finishedAt = now;
-}
-
 TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
-  elapsedMs = now - lastUpdate;
-  if (elapsedMs > 64)
-    elapsedMs = 64;
-  lastUpdate = now;
   if (sensor && now - lastPoll >= 6) {
     lastPoll = now;
-    GyroRates rates;
-    Acceleration acceleration;
     if (BoardGyro::read(rates, &acceleration)) {
       filter.sample(rates, acceleration, now - lastSample);
       lastSample = now;
@@ -59,64 +45,46 @@ TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
   }
   tilt = filter.value(turns);
 
-  const bool d1 = buttons[ButtonId::RightUp].pressed;
-  const bool d4 = buttons[ButtonId::RightDown].pressed;
-  if (screen == Playing) {
-    if (d1)
-      pause();
-    return None;
-  }
-  if (screen == Result && now - finishedAt < 450)
-    return None;
-  if (screen == Result && !sensor)
-    screen = Title;
-  if (screen != Result) {
+  const Screen before = screen;
+  const Event event = GameFlow::update(buttons, now, filter.ready());
+  if (before == Result && screen == Result && !sensor && !settling(now))
+    screen = Title; // the title explains the sensor problem
+  if (before == Title || before == Paused) {
     if (buttons[ButtonId::LeftDown].pressed && !buttons[ButtonId::LeftUp].held)
       calibrate(now);
-    if (buttons[ButtonId::LeftUp].pressed && !buttons[ButtonId::LeftDown].held)
+    if (rotates && buttons[ButtonId::LeftUp].pressed && !buttons[ButtonId::LeftDown].held)
       turns = (turns + 1) % 4;
-    if (d1 && screen == Title)
-      return Select;
-  }
-  if (!filter.ready())
-    return None;
-  if (d4 || (d1 && (screen == Paused || screen == Result))) {
-    if (turns != records.getUChar(RotationKey, 0))
+    if (screen == Playing && turns != records.getUChar(RotationKey, 0))
       records.putUChar(RotationKey, turns);
-    const bool resume = screen == Paused && d4;
-    screen = Playing;
-    elapsedMs = 0;
-    return resume ? None : Start;
   }
-  return None;
+  return event;
 }
 
-void TiltGame::drawControls(Adafruit_SSD1306 &display, const char *option) const {
-  if (screen == Paused) {
-    centered(display, 6, "PAUSE", 2);
-    centered(display, 29, "D1 restart");
-    centered(display, 44, option);
-  }
-  if (filter.ready()) {
+bool TiltGame::drawWaiting(Adafruit_SSD1306 &display, int y) const {
+  if (filter.ready())
+    return false;
+  centered(display, y, sensor ? "HOLD STILL" : "IMU ERROR");
+  if (sensor)
+    centered(display, y + 12, "TO CENTER");
+  else
+    Ui::hint(display, y + 12, ButtonId::LeftDown, "RETRY");
+  return true;
+}
+
+void TiltGame::drawControls(Adafruit_SSD1306 &display) const {
+  if (screen == Paused)
+    Ui::paused(display, 0);
+  if (!drawWaiting(display, 64)) {
     display.drawRoundRect(1, 60, 25, 25, 4, SSD1306_WHITE);
     display.drawFastHLine(10, 72, 7, SSD1306_WHITE);
     display.drawFastVLine(13, 69, 7, SSD1306_WHITE);
     display.fillCircle(13 + lroundf(tilt.x * 9), 72 + lroundf(tilt.y * 9), 2,
                        SSD1306_WHITE);
-    display.setCursor(28, 62);
-    display.print(F("D6 ROT"));
-    display.setCursor(28, 76);
-    display.print(F("D8 CTR"));
-  } else {
-    centered(display, 64, sensor ? "HOLD STILL" : "IMU ERROR");
-    centered(display, 76, sensor ? "TO CENTER" : "D8 RETRY");
+    Ui::hintAt(display, 28, 62, ButtonId::LeftUp, "Turn");
+    Ui::hintAt(display, 28, 76, ButtonId::LeftDown, "Zero");
   }
-  if (screen == Paused) {
-    centered(display, 89, "Hold left");
-    centered(display, 99, "for menu");
-  } else {
-    centered(display, 94, option);
-  }
+  if (screen == Title)
+    Ui::menuHint(display, 103);
   if (filter.ready())
-    prompt(display, screen == Paused ? "D4 RESUME" : "D4 START");
+    prompt(display, screen == Paused ? "RESUME" : "START");
 }

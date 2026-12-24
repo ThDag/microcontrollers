@@ -1,5 +1,6 @@
 #include "Snake.h"
 #include "App.h"
+#include "GameFlow.h"
 #include "Icons.h"
 #include "Store.h"
 #include "Ui.h"
@@ -9,10 +10,9 @@ using namespace Snake;
 constexpr int White = SSD1306_WHITE, Black = SSD1306_BLACK;
 constexpr int CellSize = 5, Left = 2, Top = 24;
 
-enum class Screen { Title, Playing, Paused, Result };
-Screen screen;
+GameFlow flow;
 Game game;
-uint32_t best, lastUpdate, endedAt;
+uint32_t best;
 bool wrap, record;
 
 // Each wall setting has its own record.
@@ -21,20 +21,12 @@ const char *bestKey() { return wrap ? "snakeOpen" : "snake"; }
 void open() {
   wrap = Store::get("snakeWrap");
   best = Store::get(bestKey());
-  screen = Screen::Title;
+  flow.open(millis());
 }
 
-void start() {
-  game.start(esp_random(), wrap);
-  screen = Screen::Playing;
-}
+void pause() { flow.pause(); }
 
-void pause() {
-  if (screen == Screen::Playing)
-    screen = Screen::Paused;
-}
-
-void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
+void play(const Buttons &buttons, uint32_t now) {
   if (buttons[ButtonId::LeftUp].pressed)
     game.turn({-1, 0});
   if (buttons[ButtonId::LeftDown].pressed)
@@ -43,11 +35,10 @@ void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
     game.turn({0, -1});
   if (buttons[ButtonId::RightDown].pressed)
     game.turn({1, 0});
-  game.step(elapsed);
+  game.step(flow.elapsedMs);
 
   if (game.crashed || game.won) {
-    screen = Screen::Result;
-    endedAt = now;
+    flow.finish(now, 900); // time to see what went wrong
     record = game.score() > static_cast<int>(best);
     if (record) {
       best = game.score();
@@ -57,35 +48,16 @@ void play(const Buttons &buttons, uint32_t now, uint32_t elapsed) {
 }
 
 void update(const Buttons &buttons, uint32_t now) {
-  const uint32_t elapsed = min<uint32_t>(now - lastUpdate, 100);
-  lastUpdate = now;
-  const bool go = buttons[ButtonId::RightDown].pressed;
-  const bool other = buttons[ButtonId::RightUp].pressed;
-  switch (screen) {
-    case Screen::Playing:
-      return play(buttons, now, elapsed);
-    case Screen::Paused:
-      if (go)
-        screen = Screen::Playing;
-      else if (other)
-        start();
-      return;
-    case Screen::Result:
-      if (now - endedAt < 900)
-        return;
-      if (go)
-        start();
-      else if (other)
-        screen = Screen::Title;
-      return;
-    case Screen::Title:
-      if (go) {
-        start();
-      } else if (other) {
-        wrap = !wrap;
-        Store::put("snakeWrap", wrap);
-        best = Store::get(bestKey());
-      }
+  const bool playing = flow.screen == GameFlow::Playing;
+  const GameFlow::Event event = flow.update(buttons, now);
+  if (playing) {
+    play(buttons, now);
+  } else if (event == GameFlow::Start) {
+    game.start(esp_random(), wrap);
+  } else if (event == GameFlow::Option) {
+    wrap = !wrap;
+    Store::put("snakeWrap", wrap);
+    best = Store::get(bestKey());
   }
 }
 
@@ -135,32 +107,28 @@ void drawGame(Adafruit_SSD1306 &d) {
 }
 
 void draw(Adafruit_SSD1306 &d) {
-  if (screen == Screen::Title) {
-    Ui::icon(d, 16, 0, Icons::Snake, 2);
-    Ui::centered(d, 36, "SNAKE");
-    Ui::buttonMap(d, 48, "LEFT", "UP", "DOWN", "RIGHT");
-    Ui::centered(d, 82, wrap ? "D1 No walls" : "D1 Walls");
-    char text[16];
-    snprintf(text, sizeof(text), "BEST %lu", static_cast<unsigned long>(best));
-    Ui::centered(d, 97, text);
-    Ui::prompt(d, "D4 START");
+  if (flow.screen == GameFlow::Title) {
+    Ui::sprite(d, 16, 0, 16, Icons::Snake, 2);
+    Ui::centered(d, 34, "SNAKE");
+    Ui::buttonMap(d, 44, "LEFT", "UP", "DOWN", "RIGHT");
+    Ui::hint(d, 78, ButtonId::RightUp, wrap ? "No walls" : "Walls");
+    Ui::best(d, 90, best);
+    Ui::menuHint(d, 102);
+    Ui::prompt(d, "START");
     return;
   }
-  // Leave the crash on screen for a moment before the score.
-  if (screen == Screen::Result && millis() - endedAt >= 900) {
-    Ui::centered(d, 10, game.won ? "YOU WIN!" : record ? "NEW BEST!" : "GAME OVER");
-    d.drawFastHLine(5, 23, 54, White);
-    Ui::centered(d, 32, "SCORE");
-    Ui::centered(d, 44, uint32_t(game.score()), 2);
-    Ui::centered(d, 68, "BEST");
-    Ui::centered(d, 79, best);
-    Ui::centered(d, 97, "D1 Title");
-    Ui::prompt(d, "D4 RETRY");
+  if (flow.screen == GameFlow::Result && !flow.settling(millis())) {
+    Ui::title(d, game.won ? "YOU WIN!" : record ? "NEW BEST!" : "GAME OVER");
+    Ui::centered(d, 28, "SCORE");
+    Ui::centered(d, 40, uint32_t(game.score()), 2);
+    Ui::best(d, 80, best);
+    Ui::hint(d, 97, ButtonId::RightUp, "Title");
+    Ui::prompt(d, "RETRY");
     return;
   }
-  if (screen != Screen::Result || (millis() - endedAt) / 110 % 2 == 0)
+  if (flow.screen != GameFlow::Result || millis() / 110 % 2 == 0)
     drawGame(d);
-  if (screen == Screen::Paused)
+  if (flow.screen == GameFlow::Paused)
     Ui::paused(d);
 }
 }

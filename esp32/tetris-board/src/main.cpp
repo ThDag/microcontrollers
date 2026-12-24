@@ -36,7 +36,7 @@ void drawReset() {
   Ui::centered(screen, 40, resetReason);
   Ui::centered(screen, 63, "Last stage");
   Ui::centered(screen, 76, resetStage);
-  Ui::prompt(screen, "D4 MENU");
+  Ui::prompt(screen, "MENU");
 }
 
 void drawHomeHint(uint32_t now) {
@@ -63,11 +63,9 @@ void render(uint32_t now) {
   screen.present();
 }
 
-// Tracks the two-button menu shortcut. Returns true once it completes.
+// Holding both left buttons leaves any app. Returns true once it completes.
 bool homeRequested(uint32_t now) {
-  const bool right = activeApp->homeOnRight;
-  if (!buttons[right ? ButtonId::RightUp : ButtonId::LeftUp].held ||
-      !buttons[right ? ButtonId::RightDown : ButtonId::LeftDown].held) {
+  if (!buttons[ButtonId::LeftUp].held || !buttons[ButtonId::LeftDown].held) {
     redraw |= homeHint; // remove the progress bar
     homeHeld = homeHint = false;
     return false;

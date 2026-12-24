@@ -3,16 +3,18 @@
 
 extern const App tetrisApp;
 extern const App snakeApp;
+extern const App lighthouseApp;
+extern const App panicApp;
 extern const App gravityMazeApp;
-extern const App jetpackApp;
 extern const App mouseApp;
 extern const App micStreamApp;
 extern const App buttonTestApp;
 extern const App settingsApp;
 
 namespace {
-const App *const apps[] = {&tetrisApp, &snakeApp,     &gravityMazeApp, &jetpackApp,
-                           &mouseApp,  &micStreamApp, &buttonTestApp,  &settingsApp};
+const App *const apps[] = {&lighthouseApp,  &panicApp, &tetrisApp,    &snakeApp,
+                           &gravityMazeApp, &mouseApp, &micStreamApp, &buttonTestApp,
+                           &settingsApp};
 constexpr int appCount = sizeof(apps) / sizeof(apps[0]);
 constexpr uint32_t SlideMs = 130;
 constexpr int Middle = 50, Spacing = 46;
@@ -46,11 +48,12 @@ void Launcher::draw(Adafruit_SSD1306 &display) const {
     const int y = Middle + i * Spacing + slide;
     const int scale = abs(y - Middle) < Spacing / 2 ? 2 : 1;
     if (y > -8 && y < 112)
-      Ui::icon(display, 32 - 8 * scale, y - 8 * scale, at(selected + i).icon, scale);
+      Ui::sprite(display, 32 - 8 * scale, y - 8 * scale, 16, at(selected + i).icon, scale);
   }
 
   display.fillRect(0, 70, 64, 15, SSD1306_BLACK);
-  display.fillRoundRect(2, 71, 60, 13, 3, SSD1306_WHITE);
+  const int margin = strlen(at(selected).name) > 9 ? 0 : 2;
+  display.fillRoundRect(margin, 71, 64 - 2 * margin, 13, 3, SSD1306_WHITE);
   display.setTextColor(SSD1306_BLACK);
   Ui::centered(display, 74, at(selected).name);
   display.setTextColor(SSD1306_WHITE);

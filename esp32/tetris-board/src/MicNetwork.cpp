@@ -34,11 +34,10 @@ void wifiEvent(arduino_event_id_t event) {
     link = Link::Offline;
 }
 
-// One bounded handoff to the HTTP task. A slow phone never stalls the
-// launcher, and a backlog cannot build up in the application.
-MicAudio::Frame outgoing;
-bool muteMessage;
-int recipient;
+// A bounded handoff to the HTTP task. A slow phone never stalls the launcher,
+// and a brief one loses no audio.
+MicAudio::FrameQueue outgoing;
+std::atomic<bool> muteNotice{false};
 
 esp_err_t page(httpd_req_t *req) {
   httpd_resp_set_type(req, "text/html; charset=utf-8");
@@ -58,6 +57,7 @@ esp_err_t connectListener(httpd_req_t *req) {
     return ESP_FAIL;
   int on = 1;
   setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &on, sizeof(on));
+  outgoing.clear(); // this runs on the task that empties the queue
   listener = fd;
   return ESP_OK;
 }
@@ -68,32 +68,42 @@ void disconnect(httpd_handle_t, int fd) {
   ::close(fd); // httpd delegates socket cleanup to its close callback
 }
 
-void sendFrame(void *) {
-  if (listener == recipient && muted == muteMessage) {
-    static uint8_t notice[] = "muted";
-    httpd_ws_frame_t packet = {};
-    packet.final = true;
-    packet.type = muteMessage ? HTTPD_WS_TYPE_TEXT : HTTPD_WS_TYPE_BINARY;
-    packet.payload = muteMessage ? notice : reinterpret_cast<uint8_t *>(outgoing.samples);
-    packet.len = muteMessage ? sizeof(notice) - 1 : sizeof(outgoing.samples);
-    if (httpd_ws_send_frame_async(server, recipient, &packet) != ESP_OK) {
-      listener = -1;
-      shutdown(recipient, SHUT_RDWR);
-    }
-  }
-  pending = false;
+bool sendMessage(int fd, httpd_ws_type_t type, void *data, size_t length) {
+  httpd_ws_frame_t packet = {};
+  packet.final = true;
+  packet.type = type;
+  packet.payload = static_cast<uint8_t *>(data);
+  packet.len = length;
+  if (httpd_ws_send_frame_async(server, fd, &packet) == ESP_OK)
+    return true;
+  listener = -1;
+  shutdown(fd, SHUT_RDWR);
+  return false;
 }
 
-void queueFrame(const MicAudio::Frame *frame) {
+// Runs on the HTTP task.
+void sendQueued(void *) {
+  pending = false; // first, so a frame added from here on wakes this again
   const int fd = listener;
-  if (fd < 0 || pending)
-    return;
-  recipient = fd;
-  muteMessage = !frame;
-  if (frame)
-    outgoing = *frame;
-  pending = true;
-  if (httpd_queue_work(server, sendFrame, nullptr) != ESP_OK)
+  if (fd >= 0 && muteNotice.exchange(false) && muted) {
+    static char notice[] = "muted";
+    if (!sendMessage(fd, HTTPD_WS_TYPE_TEXT, notice, sizeof(notice) - 1))
+      return;
+  }
+  while (MicAudio::Frame *frame = outgoing.front()) {
+    if (fd < 0 || muted) {
+      outgoing.clear();
+      return;
+    }
+    if (!sendMessage(fd, HTTPD_WS_TYPE_BINARY, frame->samples, sizeof(frame->samples)))
+      return;
+    outgoing.pop();
+  }
+}
+
+void wakeSender() {
+  if (listener >= 0 && !pending.exchange(true) &&
+      httpd_queue_work(server, sendQueued, nullptr) != ESP_OK)
     pending = false;
 }
 
@@ -125,8 +135,8 @@ void stopServer() {
     server = nullptr;
   }
   listener = -1;
-  pending = false;
-  outgoing = {};
+  pending = muteNotice = false;
+  outgoing.clear();
 }
 }
 
@@ -208,6 +218,14 @@ void stop() {
 const char *password() { return key; }
 bool listening() { return listener >= 0; }
 void setMuted(bool value) { muted = value; }
-void publish(const MicAudio::Frame &frame) { queueFrame(&frame); }
-void notifyMuted() { queueFrame(nullptr); }
+void publish(const MicAudio::Frame &frame) {
+  if (listener >= 0) {
+    outgoing.push(frame);
+    wakeSender();
+  }
+}
+void notifyMuted() {
+  muteNotice = true;
+  wakeSender();
+}
 }

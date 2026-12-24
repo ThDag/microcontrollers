@@ -32,8 +32,10 @@ host() {
   c++ -std=c++11 -O1 -Wall -Wextra -Iinclude "tests/$name.cpp" "$@" -o "$out/$name" && "$out/$name"
 }
 start simulator "$@"
-start host game_logic src/Tetris.cpp src/Snake.cpp
-start host tilt_games src/GravityMaze.cpp src/Jetpack.cpp
+start host game_logic src/Tetris.cpp src/Snake.cpp src/GameFlow.cpp
+start host panic src/Panic.cpp
+start host lighthouse src/Lighthouse.cpp
+start host tilt_games src/GravityMaze.cpp
 start host mouse_motion
 start host mic_audio
 start node tests/mic_player.cjs
