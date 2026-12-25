@@ -79,7 +79,7 @@ If the sensor stops responding, play pauses. Tap the **lower left** button to re
 
 ### Lighthouse
 
-You row a small boat at night, seen from inside it, and see only what your lamp or the tower's passing beam touches. Find the people in the water, bring them aboard, and take them back to the lighthouse.
+You row a small boat over a moonlit sea, seen from inside it. Turning the board turns your head, all the way round to the stern. Find the people in the water, bring them aboard, and take them back to the lighthouse.
 
 ![Simulated Lighthouse screens](docs/lighthouse.png)
 
@@ -87,26 +87,28 @@ You row a small boat at night, seen from inside it, and see only what your lamp 
 | --- | --- |
 | **Upper left / upper right** | Pull that oar forward. Hold both to go straight. One alone turns the boat the other way. |
 | **Lower left / lower right** | Pull that oar back. One forward and one back spins the boat in place. |
-| **Turn the board** | Aim the lamp. The view follows. It works with the board flat, upright or in between. |
+| **Turn the board** | Look around. The boat keeps its course. It works with the board flat, upright or in between. |
 | **Both right**, or blow or shout into the microphone | Sound the horn. People call back and appear on the compass. Creatures hear it too. |
-| **Lower left** on the pause screen | Center the lamp again |
+| **Lower left** on the pause screen | Look straight ahead again |
 
 Holding a button rows steadily. Tapping again as the blade swings back pulls a third harder.
 
 - The boat has three seats. Slow down beside someone to take them aboard. A full boat is slower, but passengers point at trouble long before you would notice it.
-- The tower's beam passes every nine seconds and shows everything for a moment.
-- The strip at the top is a compass: a house for the lighthouse, figures for people you have seen or heard, arrows for what is behind you.
-- Lamp oil burns all night. The lighthouse and floating barrels refill it. Without it you see only a few meters.
-- Three hard hits sink the boat. If something bites while you carry passengers, it takes one of them instead.
+- People wave, and now and then strike a light. From far away, look for the flash.
+- The strip at the top is a compass: a house for the lighthouse, figures for people you have seen or heard, arrows for what is behind you. The small triangle under it is your bow.
+- From the second night, the bar at the top right is how long the people in the water can hold on. Everyone you bring home gives the rest more time. When it is empty they go under one by one, the farthest first.
+- Three hard hits sink the boat. Planks floating under a small flag mend one. If something bites while you carry passengers, it takes one of them instead.
 
-There are eight nights, and each one adds a rule about the light. Bring home enough people to open the next night. Stay at the dock for four seconds to end a night once you have enough. The three stars are for passing, for saving everyone, and for doing so without damage. There are 32 people to rescue across the story. **Endless**, on the title screen after night 4, counts how many you save before you sink.
+There are eight nights, and each one adds something new. Bring home enough people to open the next night. Stay at the dock for four seconds to end a night once you have enough. The three stars are for passing, for saving everyone, and for doing so without damage. There are 32 people to rescue across the story. **Endless**, on the title screen after night 4, counts how many you save before you sink or time runs out.
 
 | What you meet | What to do |
 | --- | --- |
-| Two eyes in the dark | Hold the lamp on them until they dive. Looking away too early makes them lunge. |
-| Somebody who does not wave or answer the horn | Keep away, or keep the lamp on it until it shows itself |
-| Arms standing in the water | Keep the lamp and the horn off them. If one rises over you, row clear. |
+| Two eyes in the dark | They only swim while you look away. Stare until they dive. Looking away too early makes them lunge. |
+| Somebody who does not wave or answer the horn | Keep away, or stare from close by until it shows itself |
+| Fog | Sound the horn and follow the voices. The tower's beam opens the fog for a moment every nine seconds. |
+| Arms standing in the water | Oars and the horn wake them. Row, then glide past. If one rises, keep off the ring of foam. It lands where you are heading, so brake or turn. |
 | A big wave | Meet it with the bow or the stern |
+| The Eye | Stare at it until it is wide open, then sound the horn. Too early only wastes the blast. |
 
 ### Panic
 

@@ -265,7 +265,7 @@ int main(int argc, char **argv) {
   run(300);
   assert(screenText() == firstMenu);
 
-  // Lighthouse: two pages to read, then row, aim, sound the horn and pause.
+  // Lighthouse: two pages to read, then row, look around, sound the horn and pause.
   press(D4);
   run(800);
   shot("lighthouse-title");
@@ -286,7 +286,7 @@ int main(int argc, char **argv) {
   turnRate = 35;
   run(900);
   turnRate = 0;
-  shot("lighthouse-aim");
+  shot("lighthouse-look");
   down[D1] = down[D4] = true; // both right buttons
   run(500);
   shot("lighthouse-horn");
