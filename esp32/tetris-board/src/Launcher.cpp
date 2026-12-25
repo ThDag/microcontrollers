@@ -1,6 +1,7 @@
 #include "Launcher.h"
 #include "Ui.h"
 
+extern const App freefallApp;
 extern const App tetrisApp;
 extern const App snakeApp;
 extern const App lighthouseApp;
@@ -12,7 +13,7 @@ extern const App buttonTestApp;
 extern const App settingsApp;
 
 namespace {
-const App *const apps[] = {&lighthouseApp,  &panicApp, &tetrisApp,    &snakeApp,
+const App *const apps[] = {&freefallApp, &lighthouseApp,  &panicApp, &tetrisApp,    &snakeApp,
                            &gravityMazeApp, &mouseApp, &micStreamApp, &buttonTestApp,
                            &settingsApp};
 constexpr int appCount = sizeof(apps) / sizeof(apps[0]);
@@ -63,8 +64,9 @@ void Launcher::draw(Adafruit_SSD1306 &display) const {
   display.fillTriangle(1, 95, 7, 95, 4, 99, SSD1306_WHITE);
   Ui::tiny(display, 48, 95, "OPEN");
 
+  constexpr int pitch = 62 / appCount < 7 ? 62 / appCount : 7;
   for (int i = 0; i < appCount; ++i) {
-    const int x = 32 - appCount * 7 / 2 + i * 7 + 2;
+    const int x = 32 - appCount * pitch / 2 + i * pitch + pitch / 2 - 1;
     if (i == selected)
       display.fillRect(x - 1, 121, 5, 5, SSD1306_WHITE);
     else

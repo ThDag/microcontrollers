@@ -1,6 +1,6 @@
 # Deneyap Kart app firmware
 
-The OLED launcher includes **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Mouse**, **MicStream**, **Buttons** and **Settings**.
+The OLED launcher includes **Freefall**, **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Mouse**, **MicStream**, **Buttons** and **Settings**.
 
 ![Simulated launcher, Panic, Tetris, Snake and Settings screens](docs/screens.png)
 
@@ -15,7 +15,7 @@ Each button connects its pin to GND when pressed. The firmware uses internal pul
 
 The SSD1306 display uses the existing 128×64 I²C wiring on SDA and SCL, address `0x3C`, and portrait rotation. Wiring constants live in [Board.h](include/Board.h).
 
-Mount the Deneyap Kart component side up with its **top pointing right** when the OLED text is upright. [BoardGyro.h](include/BoardGyro.h) rotates both motion sensors by 90° clockwise for Lighthouse, Panic, Gravity Maze and Mouse. The first run after this change ignores any old manual tilt rotation. Game records are preserved.
+Mount the Deneyap Kart component side up with its **top pointing right** when the OLED text is upright. [BoardGyro.h](include/BoardGyro.h) rotates both motion sensors by 90° clockwise for Freefall, Lighthouse, Panic, Gravity Maze and Mouse. The first run after this change ignores any old manual tilt rotation. Game records are preserved.
 
 On screen, a small picture of the four buttons with one lit shows which to press. These work the same everywhere:
 
@@ -71,11 +71,42 @@ If the board restarts during MicStream, the OLED can show the reset reason and l
 
 ## Tilt games
 
-Lighthouse, Panic and Grav Maze need a resting position. Open one with the **lower right** button, then hold the board still for half a second. The **lower left** button sets a new neutral position on the title and pause screens.
+Freefall, Lighthouse, Panic and Grav Maze need a resting position. Open one with the **lower right** button, then hold the board still for half a second. The **lower left** button sets a new neutral position on the title and pause screens.
 
-Lighthouse only follows turning, so any comfortable angle will do. For Panic and Grav Maze, hold the board roughly level and check the dot in the square before starting. When you lower the right edge, the dot should move right. If the display is mounted at another angle, tap the **upper left** button on the title or pause screen to rotate the controls in quarter turns. Both games share the saved rotation.
+Lighthouse only follows turning, so any comfortable angle will do. For the others, hold the board roughly level and check the dot in the square before starting. When you lower the right edge, the dot should move right. If the display is mounted at another angle, tap the **upper left** button on the title or pause screen to rotate the controls in quarter turns. These games share the saved rotation.
 
 If the sensor stops responding, play pauses. Tap the **lower left** button to retry, hold still, then press the **lower right** button.
+
+### Freefall
+
+You fall down a well full of monsters with guns in your boots. Shooting slows the fall, landing on a monster reloads, and every kill before you touch the ground adds to the combo.
+
+![Simulated Freefall screens](docs/freefall.png)
+
+| Control | Action |
+| --- | --- |
+| **Tilt**, or **upper left / lower left** | Steer left and right |
+| **Either right button**, in the air | Shoot down. Hold to keep shooting. |
+| **Either right button**, standing | Jump. Tap for a hop, hold to go higher. |
+| **Left buttons**, then **lower right** | Choose an upgrade between levels |
+
+- The bar above your head is the shots you have left. Any landing refills them.
+- A combo of four or more pays out gems when you land. The line under the hearts fills with gems, and a full one mends a heart.
+- White bricks break when shot. The ones with a diamond hold gems.
+- Do not stand around. After six seconds without getting deeper, a ghost comes for you.
+
+There are four areas of three levels, then the boss. Each level is put together differently every time, and after each one you pick one of three upgrades: a new gun, or something that lasts for the rest of the run. A whole run takes six minutes or more. After a win, **lower right** sends you down again with everything you own, against tougher monsters. The best score is saved.
+
+| What you meet | What to do |
+| --- | --- |
+| Grubs, bats and jellyfish | Shoot them or land on them |
+| Spinning spikes | Shoot them. Landing on them hurts. |
+| Shells | Land on them. Bullets bounce off, but the laser and blasts get through. |
+| Snouts in the wall | They spit at you. Shoot or land on them. |
+| Wasps | They hold still and shiver, then charge. Move aside, then strike. |
+| Flames from the wall | They flicker before they burn. Keep to the other side. |
+| Cracked ledges | They give way soon after you land |
+| The Maw | It only feels shots down its open throat. When it gapes and trembles, shoot to climb to the top of the screen. Keep out of the marked columns. |
 
 ### Lighthouse
 
