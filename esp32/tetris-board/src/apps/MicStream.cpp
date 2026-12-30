@@ -2,6 +2,7 @@
 #include "Icons.h"
 #include "MicNetwork.h"
 #include "Microphone.h"
+#include "Sound.h"
 #include "Ui.h"
 
 namespace {
@@ -39,6 +40,7 @@ void closeApp() {
 void fail(const char *message) {
   closeApp();
   error = message;
+  Sound::play(Sound::Error, Sound::Important);
 }
 
 void startMic() {
@@ -71,6 +73,7 @@ void update(const Buttons &buttons, uint32_t now) {
       mute();
       MicNetwork::notifyMuted();
       lastNotice = now;
+      Sound::play(Sound::Back); // the only one: listeners would hear the rest
     } else
       startMic();
     return;

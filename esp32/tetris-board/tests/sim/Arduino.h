@@ -20,7 +20,7 @@ typedef uint8_t byte;
 class __FlashStringHelper;
 #define F(s) reinterpret_cast<const __FlashStringHelper *>(s)
 enum { LOW, HIGH, INPUT, OUTPUT, INPUT_PULLUP };
-constexpr uint8_t D1 = 22, D4 = 21, D6 = 18, D8 = 0, SDA = 4, SCL = 15, MICC = 13, MICD = 12;
+constexpr uint8_t D0 = 23, D1 = 22, D4 = 21, D6 = 18, D8 = 0, SDA = 4, SCL = 15, MICC = 13, MICD = 12;
 #include "Print.h"
 struct SerialPort : Print {
   size_t write(uint8_t) override { return 1; }
@@ -37,6 +37,10 @@ inline float radians(float degrees) { return degrees * 0.017453293f; }
 inline void pinMode(int, int) {}
 inline void digitalWrite(int, int) {}
 int digitalRead(int pin);
+uint32_t ledcSetup(uint8_t channel, uint32_t hz, uint8_t bits);
+void ledcAttachPin(uint8_t pin, uint8_t channel);
+void ledcWrite(uint8_t channel, uint32_t duty);
+uint32_t ledcWriteTone(uint8_t channel, uint32_t hz);
 uint32_t esp_random();
 bool btStarted();
 inline bool setCpuFrequencyMhz(uint32_t) { return true; }

@@ -1,6 +1,7 @@
 #include "GravityMaze.h"
 #include "TiltGame.h"
 #include "Icons.h"
+#include "Sound.h"
 #include "Ui.h"
 #include <initializer_list>
 
@@ -15,6 +16,13 @@ Run run;
 int course, unlocked;
 bool record, braking;
 uint32_t bestTime;
+
+using Sound::Note;
+constexpr Note Gem[] = {{1760, 45}, {2637, 80}};
+constexpr Note LastGem[] = {{1760, 45}, {2217, 45}, {2637, 45}, {3520, 140}};
+constexpr Note Fall[] = {{1568, 40}, {1319, 40}, {1047, 40}, {784, 40}, {523, 40}, {330, 90}};
+constexpr Note Finish[] = {{1568, 70}, {2093, 70}, {2637, 70}, {3136, 200}};
+constexpr float Knock = 15; // pixels per second. Resting on a wall stays below.
 
 void open() {
   game.open();
@@ -41,7 +49,16 @@ void update(const Buttons &buttons, uint32_t now) {
   if (game.screen != TiltGame::Playing)
     return;
   braking = buttons[ButtonId::RightDown].held;
+  const int gems = run.count, falls = run.falls;
   run.step(game.tilt, braking, game.elapsedMs);
+  if (run.falls != falls)
+    Sound::play(Fall, Sound::Important);
+  else if (run.count != gems && run.unlocked())
+    Sound::play(LastGem);
+  else if (run.count != gems)
+    Sound::play(Gem);
+  else if (run.bump > Knock)
+    Sound::tone(300 + 5 * fminf(run.bump, 100), 10, Sound::Quiet);
   if (run.won) {
     game.finish(now);
     bestTime = game.records.getUInt(run.level->name);
@@ -50,6 +67,10 @@ void update(const Buttons &buttons, uint32_t now) {
       bestTime = run.timeMs;
       game.records.putUInt(run.level->name, bestTime);
     }
+    if (record)
+      Sound::play(Sound::Record, Sound::Important);
+    else
+      Sound::play(Finish, Sound::Important);
     if (course == unlocked && unlocked + 1 < levelCount)
       ++unlocked;
   }

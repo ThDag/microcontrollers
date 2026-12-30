@@ -94,7 +94,7 @@ void Round::pickCorner() {
 }
 
 int Round::litCorner() const {
-  if (!showing())
+  if (kind != Kind::Copy || !showing())
     return -1;
   const float at = progress() / ShowPart * goal;
   const int index = int(at);

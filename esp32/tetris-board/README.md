@@ -1,6 +1,6 @@
 # Deneyap Kart app firmware
 
-The OLED launcher includes **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Mouse**, **MicStream**, **Buttons** and **Settings**.
+The OLED launcher includes **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Synth**, **Mouse**, **MicStream**, **Buttons** and **Settings**.
 
 ![Simulated launcher, Panic, Tetris, Snake and Settings screens](docs/screens.png)
 
@@ -12,6 +12,8 @@ The OLED launcher includes **Lighthouse**, **Panic**, **Tetris**, **Snake**, **G
 | **Bottom · D8 / GPIO0** | **Bottom · D4 / GPIO21** |
 
 Each button connects its pin to GND when pressed. The firmware uses internal pull-ups. Leave D8 released when powering on or resetting. It shares the board's BOOT pin. [Deneyap Kart pin table](https://cdn.deneyapkart.org/media-v2/cke-uploads/2024/05/30/dydk_detaylpinozellikleritablosu.pdf)
+
+A passive buzzer connects to **D0 / GPIO23** through a 220 Ω resistor, with its other pin to GND. This suits a small 16 Ω buzzer. Do not leave out the resistor.
 
 The SSD1306 display uses the existing 128×64 I²C wiring on SDA and SCL, address `0x3C`, and portrait rotation. Wiring constants live in [Board.h](include/Board.h).
 
@@ -35,17 +37,23 @@ During play:
 | Upper right | | Tap to rotate, hold to swap the held piece | Turn up |
 | Lower right | Open selected app | Hard drop | Turn right |
 
-In **Buttons**, a square fills when its corresponding physical button is held.
+In **Buttons**, a square fills and the buzzer plays a note while its corresponding physical button is held. Each button has its own note, which makes this a quick test of the buzzer.
 
 **Tetris** shows a landing outline, the next three pieces (NXT) and the held piece (HLD). A landed piece can still slide for half a second. Combos and back-to-back four-line clears score extra.
 
 **Snake** remembers two quick turns. On its title screen, the **upper right** button switches between solid walls and open edges, which keep separate records.
 
+## Sound
+
+The menus and every game have sound effects, and some of them help. In Lighthouse a heartbeat quickens as something you have noticed comes closer, and people answer the horn in their own voices, but false lights stay silent. In Panic the fuse ticks faster in its second half, each corner in **COPY!** has its own note, and **FLIP!** chirps when it is time to turn back.
+
+Turn everything off with **Sound** in Settings. Games ignore the microphone while the buzzer sounds, because it would hear itself. MicStream is silent while the microphone is live, so listeners do not hear beeps.
+
 ## Settings and sleep
 
 In **Settings**, either left button selects a row and the **lower right** button changes it. Settings and high scores survive a power loss.
 
-After 30 seconds without a button press the screen dims. After two minutes (adjustable) the screen turns off and the board enters light sleep. Any button wakes it where you left off, and that press does nothing else. The board stays awake during tilt games, and while Mouse or MicStream is open. Once Mouse has been used, only the screen turns off until the next reset, because Bluetooth stays loaded.
+After 30 seconds without a button press the screen dims. After two minutes (adjustable) the screen turns off and the board enters light sleep. Any button wakes it where you left off, and that press does nothing else. The board stays awake during tilt games, and while Synth is playing, and while Mouse or MicStream is open. Once Mouse has been used, only the screen turns off until the next reset, because Bluetooth stays loaded.
 
 ## MicStream
 
@@ -134,6 +142,27 @@ Tilt to roll the marble. Hold the **lower right** button to brake. Collect three
 
 Clear eight courses, earning one medal for finishing, one for avoiding every pit, and one for beating or matching the par time. After a finish, the **lower right** button goes to the next course and the **upper right** button returns to the title, where the **lower right** button plays the same course again and the **upper right** button cycles through unlocked courses. Best times and unlocked courses survive a reset.
 
+## Synth
+
+A groovebox: drums, bass, chords and a lead, made on the board while you play. Everything stays on the beat and in key, so there are no wrong notes. Like the tilt games, it needs half a second of stillness on the title screen.
+
+![Simulated Synth screens](docs/synth.png)
+
+| Control | Action |
+| --- | --- |
+| **Upper right**, tap or hold | Lead melody. Tilt left or right to pick the note, shown by the keys at the top. |
+| **Lower right**, hold | Wobble bass. Tilt left or right to change its speed. |
+| **Both right**, hold, then let go | Build up, then drop. A longer hold makes a bigger build, up to two bars. |
+| **Tip the far edge** down or up | Brighter or duller sound |
+| **Shake** | Drum fill until the next bar |
+| **Upper left**, tap | Next beat, including one without drums |
+| **Upper left**, hold while playing the lead | Record. The notes repeat every two bars, and more can be added. Hold without playing to erase. |
+| **Lower left**, tap | Next vibe: NEON, ACID, MIDNIGHT, LOFI, ARCADE or DUBSTEP |
+
+Each vibe has its own tempo, chords, instruments and picture. The shape in the middle is the actual sound wave. The ring around it is the beat: blocks are kicks, crosses are snares, specks are hats, and the outer dots are your recording. The recording is lost when you restart or leave.
+
+If Sound is off in Settings, Synth runs silently.
+
 ## Bluetooth mouse
 
 1. Select **Mouse** and press the **lower right** button. Release the buttons and leave the board still on a desk until the calibration bar disappears. Movement restarts the measurement.
@@ -162,7 +191,7 @@ Run the host tests after building once. They need a C++ compiler and Node.js, bu
 tests/run.sh
 ```
 
-They cover the game rules, motion, audio and web player. [firmware.cpp](tests/firmware.cpp) also runs the real firmware against simulated buttons, OLED, motion sensor and sleep, with the Wi-Fi and Bluetooth code replaced. Pass a folder, such as `tests/run.sh .pio/shots`, to save the simulated screens as PBM images.
+They cover the game rules, motion, audio, synth and web player. [firmware.cpp](tests/firmware.cpp) also runs the real firmware against simulated buttons, OLED, motion sensor and sleep, with the Wi-Fi and Bluetooth code replaced. Pass a folder, such as `tests/run.sh .pio/shots`, to save the simulated screens as PBM images and the synth as WAV files.
 
 ## Add an app
 
@@ -170,4 +199,4 @@ Create a `.cpp` file in [src/apps](src/apps) that includes [App.h](include/App.h
 
 The update callback receives the shared debounced buttons and the current time in milliseconds. Keep it nonblocking so the firmware can continue polling input. Draw into the supplied display buffer. The main loop clears it first, then [Screen](src/Screen.cpp) sends only the bytes that changed. [Ui.h](include/Ui.h) has shared drawing helpers and [Store.h](include/Store.h) saves small values.
 
-The optional trailing fields in `App` add cleanup, pausing, skipping unchanged frames, and staying awake. Games should use [GameFlow](include/GameFlow.h), so their title, pause and result screens work like the others.
+The optional trailing fields in `App` add cleanup, pausing, skipping unchanged frames, and staying awake. Games should use [GameFlow](include/GameFlow.h), so their title, pause and result screens work like the others. Play effects with [Sound.h](include/Sound.h).

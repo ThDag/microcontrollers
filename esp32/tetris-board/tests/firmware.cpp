@@ -9,6 +9,7 @@
 #include <esp_sleep.h>
 #include "../include/BluetoothMouse.h"
 #include "../include/MicNetwork.h"
+#include "../include/Sound.h"
 #undef NDEBUG
 #include <cassert>
 
@@ -28,6 +29,21 @@ int naps = 0;
 uint32_t wakeAt = 0;
 int wakePin = 0;
 uint32_t seed = 12345;
+int buzzerPin = -1;
+uint32_t buzzerHz = 0;
+uint64_t buzzerSince = 0;
+uint32_t longestNoteMs = 0; // a note still on after its tune would be a hang
+std::map<uint32_t, int> notesHeard;
+
+void buzz(uint32_t hz) {
+  if (buzzerHz)
+    longestNoteMs = max<uint32_t>(longestNoteMs, (clockUs - buzzerSince) / 1000);
+  buzzerHz = hz;
+  buzzerSince = clockUs;
+  if (hz)
+    ++notesHeard[hz];
+}
+constexpr uint32_t HornNote = 247;
 float tiltX = 0, tiltY = 0; // g on the controller's axes
 float turnRate = 0;         // degrees per second to the right, lying flat
 uint32_t busBytes = 0;
@@ -156,10 +172,15 @@ void shot(const char *name) {
 // ---- Board ----
 uint32_t millis() { return clockUs / 1000; }
 void delay(uint32_t ms) { clockUs += ms * 1000ull; }
+uint32_t ledcSetup(uint8_t, uint32_t hz, uint8_t) { return hz; }
+void ledcAttachPin(uint8_t pin, uint8_t) { buzzerPin = pin; }
+void ledcWrite(uint8_t, uint32_t duty) { if (!duty) buzz(0); }
+uint32_t ledcWriteTone(uint8_t, uint32_t hz) { buzz(hz); return hz; }
 int digitalRead(int pin) { return down[pin] ? LOW : HIGH; }
 uint32_t esp_random() { return seed = seed * 1664525u + 1013904223u; }
 bool btStarted() { return bluetooth; }
 int esp_light_sleep_start() {
+  assert(buzzerHz == 0 && clockUs - buzzerSince >= 10000); // or the coil stays powered
   ++naps;
   if (wakeAt > millis())
     clockUs = wakeAt * 1000ull;
@@ -203,10 +224,55 @@ int i2s_read(int, void *data, size_t size, size_t *count, int) {
     taken = made - 2560; // older audio was overwritten
   const size_t n = min<uint64_t>(size / 2, made - taken) & ~1;
   auto *samples = static_cast<int16_t *>(data);
+  // The buzzer sits right next to the microphone.
+  const float volume = buzzerHz ? max(micVolume, 9000.f) : micVolume;
   for (size_t i = 0; i < n; ++i) // the ESP32 swaps each pair
-    samples[i ^ 1] = -600 + micVolume * sinf((taken + i) % 160 * 0.0392699f * 5);
+    samples[i ^ 1] = -600 + volume * sinf((taken + i) % 160 * 0.0392699f * 5);
   taken += n;
   *count = n * 2;
+  return ESP_OK;
+}
+
+// Only one user at a time. Sound for the buzzer plays from a buffer that must not run dry.
+i2s_config_t i2s;
+bool i2sOpen = false, speakerOn = false;
+uint64_t streamStart = 0, streamed = 0; // frames
+int ranDry = 0;
+std::vector<int16_t> heardAudio;
+int i2s_driver_install(int, const i2s_config_t *config, int, void *) {
+  assert(!i2sOpen);
+  i2sOpen = true;
+  i2s = *config;
+  streamed = 0;
+  return ESP_OK;
+}
+int i2s_driver_uninstall(int) {
+  assert(i2sOpen);
+  i2sOpen = speakerOn = false;
+  return ESP_OK;
+}
+int i2s_set_pin(int, const i2s_pin_config_t *pins) {
+  if (i2s.mode & I2S_MODE_TX) {
+    assert(pins->data_out_num == D0);
+    speakerOn = true;
+  }
+  return ESP_OK;
+}
+int i2s_write(int, const void *data, size_t size, size_t *count, int wait) {
+  assert(speakerOn && wait == 0);
+  if (!streamed)
+    streamStart = clockUs;
+  uint64_t played = (clockUs - streamStart) * i2s.sample_rate / 1000000;
+  if (played > streamed) {
+    ++ranDry;
+    streamed = played;
+  }
+  const size_t room = i2s.dma_buf_count * i2s.dma_buf_len - (streamed - played);
+  const size_t frames = min(size / 4, room);
+  for (size_t i = 0; i < frames; ++i)
+    heardAudio.push_back(static_cast<const int16_t *>(data)[i * 2]);
+  streamed += frames;
+  *count = frames * 4;
   return ESP_OK;
 }
 
@@ -245,6 +311,7 @@ int main(int argc, char **argv) {
     panel.ram[i] = i * 37; // a panel powers up with noise in its memory
   setup();
   run(400);
+  assert(notesHeard.size() == 4 && buzzerHz == 0); // the startup tune, then silence
   shot("launcher");
   const std::string firstMenu = screenText();
   assert(panel.on && panel.contrast == 207);
@@ -287,9 +354,11 @@ int main(int argc, char **argv) {
   run(900);
   turnRate = 0;
   shot("lighthouse-aim");
+  assert(notesHeard[262] && !notesHeard[HornNote]); // oars must not set off the horn
   down[D1] = down[D4] = true; // both right buttons
   run(500);
   shot("lighthouse-horn");
+  assert(notesHeard[HornNote] == 1);
   down[D1] = down[D4] = false;
   run(6000);
   const std::string beforeBlast = screenText();
@@ -298,6 +367,8 @@ int main(int argc, char **argv) {
   micVolume = 0;
   shot("lighthouse-blow");
   assert(screenText() != beforeBlast);
+  run(600);
+  assert(notesHeard[HornNote] == 2);
   printf("Longest wait on the bus in Lighthouse: %.1f ms\n", longestLoopUs / 1000.0);
   assert(longestLoopUs < 5000);
   down[D6] = down[D8] = true;
@@ -327,6 +398,7 @@ int main(int argc, char **argv) {
   run(3500);
   down[D6] = down[D1] = false;
   std::string last;
+  notesHeard.clear();
   for (int i = 0; i < 150; ++i) { // the result is the first picture to stay still
     run(1000);
     const std::string next = screenText();
@@ -336,6 +408,11 @@ int main(int argc, char **argv) {
     assert(i < 149);
   }
   shot("lighthouse-sunk");
+  // Nobody blew the horn, so nobody may answer. The microphone must not take
+  // the sound of a bite for a blast.
+  assert(notesHeard[208] && !notesHeard[HornNote]);
+  for (int who = 7; who <= 10; ++who)
+    assert(!notesHeard[1400 + who * 173 % 900]);
   assert(flash["tilt-games/lh1"] == (1 | 3 << 8) && !flash.count("tilt-games/lh2"));
   home();
   press(D8);
@@ -440,6 +517,74 @@ int main(int argc, char **argv) {
   tiltX = 0;
   home();
 
+  // Synth: play every vibe, then wobble, record, build up, drop and shake.
+  press(D8);
+  run(300);
+  shot("synth-icon");
+  press(D4);
+  run(800);
+  shot("synth-title");
+  longestLoopUs = 0;
+  press(D4);
+  for (int v = 0; v < 6; ++v) {
+    run(1500);
+    down[D1] = true;
+    for (int i = 0; i < 6; ++i) {
+      tiltX = 0.25f * sinf(i);
+      run(310);
+      char name[24];
+      snprintf(name, sizeof(name), "synth-%d-%d", v, i);
+      shot(name);
+    }
+    down[D1] = false;
+    press(D8);
+  }
+  assert(speakerOn && heardAudio.size() > 24000 * 18);
+  int peak = 0;
+  for (int s : heardAudio)
+    peak = max(peak, abs(s));
+  assert(peak > 20000);
+  press(D6);
+  shot("synth-beat");
+  down[D6] = true;
+  run(600);
+  down[D1] = true;
+  run(900);
+  shot("synth-record");
+  down[D6] = false;
+  run(200);
+  down[D1] = false;
+  down[D4] = true;
+  run(700);
+  shot("synth-wub");
+  down[D1] = true;
+  run(1500);
+  shot("synth-build");
+  run(2600);
+  shot("synth-full");
+  down[D1] = down[D4] = false;
+  run(70);
+  shot("synth-breath");
+  for (int i = 0; i < 9; ++i) {
+    run(130);
+    char name[24];
+    snprintf(name, sizeof(name), "synth-drop-%d", i);
+    shot(name);
+  }
+  printf("Longest wait on the bus in Synth: %.1f ms\n", longestLoopUs / 1000.0);
+  assert(longestLoopUs < 5000 && ranDry == 0);
+  down[D6] = down[D8] = true; // pausing hands the buzzer back
+  run(450);
+  down[D6] = down[D8] = false;
+  run(300);
+  shot("synth-paused");
+  assert(!speakerOn && buzzerHz == 0);
+  press(D4);
+  run(300);
+  assert(speakerOn);
+  home();
+  assert(!i2sOpen);
+
   press(D8);
   press(D8);
   press(D8);
@@ -454,13 +599,45 @@ int main(int argc, char **argv) {
   press(D4);
   run(100);
   assert(flash["board/bright"] == 3 && panel.contrast == 255);
+  // With sound off, nothing in the menus or a game makes a noise.
+  press(D8);
+  press(D8);
+  press(D4);
+  shot("settings-sound");
+  assert(flash["board/sound"] == 0);
+  notesHeard.clear();
+  press(D8);
   home();
+  press(D8, 30);
+  press(D6, 30);
+  press(D4);
+  assert(notesHeard.empty());
+  press(D8);
+  press(D8);
+  press(D4);
+  assert(flash["board/sound"] == 1 && !notesHeard.empty());
+  run(100);
+  home();
+  assert(longestNoteMs < 700 && buzzerHz == 0);
 
   press(D6);
   press(D4);
   run(100);
   shot("buttons");
+  // Each button sounds its own note, and only while held.
+  assert(buzzerPin == D0 && buzzerHz == 0);
+  uint32_t lastNote = 0;
+  for (int pin : {D6, D1, D8, D4}) {
+    down[pin] = true;
+    run(100);
+    assert(buzzerHz > lastNote);
+    lastNote = buzzerHz;
+    down[pin] = false;
+    run(100);
+    assert(buzzerHz == 0);
+  }
   home();
+  assert(buzzerHz == 0);
   press(D6);
   press(D4);
   run(300);
@@ -469,9 +646,11 @@ int main(int argc, char **argv) {
   run(500);
   published = 0;
   worstStep = 0;
+  notesHeard.clear();
   run(5000);
   // In order, an 800 Hz tone at volume 8 never jumps far between samples.
   assert(published > 100 && worstStep < 600);
+  assert(notesHeard.empty()); // listeners would hear it
   shot("mic");
   micVolume = 0;
   run(195000); // never sleeps while streaming
@@ -485,7 +664,10 @@ int main(int argc, char **argv) {
   assert(panel.contrast == 1 && panel.on);
   wakeAt = millis() + 600000;
   wakePin = D4;
-  run(90000);
+  for (int i = 0; i < 180; ++i) { // falls asleep in the middle of a note
+    Sound::tone(500, 600);
+    run(500);
+  }
   run(50); // the nap skipped ahead to the button press
   assert(naps > 0 && panel.on);
   wakeAt = 0;

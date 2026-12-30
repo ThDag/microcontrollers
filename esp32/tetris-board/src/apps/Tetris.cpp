@@ -2,6 +2,7 @@
 #include "App.h"
 #include "GameFlow.h"
 #include "Icons.h"
+#include "Sound.h"
 #include "Store.h"
 #include "Ui.h"
 
@@ -11,6 +12,19 @@ constexpr int White = SSD1306_WHITE, Black = SSD1306_BLACK;
 constexpr int CellSize = 5, Left = 1, Top = 26, Side = 54;
 constexpr uint32_t SwapHoldMs = 300;
 constexpr char BestKey[] = "tetris";
+
+using Sound::Note;
+constexpr Note Opening[] = {{1319, 180}, {988, 90},  {1047, 90}, {1175, 180},
+                            {1047, 90},  {988, 90},  {880, 200}};
+constexpr Note Turn[] = {{1480, 12}};
+constexpr Note Swap[] = {{1175, 25}, {1760, 35}};
+constexpr Note Land[] = {{294, 25}};
+constexpr Note Drop[] = {{587, 12}, {392, 12}, {262, 30}};
+constexpr Note One[] = {{1319, 50}, {1760, 90}};
+constexpr Note Two[] = {{1319, 50}, {1760, 50}, {2093, 90}};
+constexpr Note Three[] = {{1319, 50}, {1760, 50}, {2093, 50}, {2637, 100}};
+constexpr Note Four[] = {{1319, 50}, {1568, 50}, {2093, 50}, {2637, 80}, {2093, 50}, {2637, 160}};
+constexpr Note LevelUp[] = {{1047, 50}, {1319, 50}, {1568, 50}, {2093, 50}, {2637, 50}, {3136, 140}};
 
 GameFlow flow;
 Game game;
@@ -25,27 +39,51 @@ void open() {
 void start() {
   game.start(esp_random());
   swapArmed = false;
+  Sound::play(Opening);
 }
 
 void pause() { flow.pause(); }
 
+void shift(int direction) {
+  if (game.move(direction))
+    Sound::tone(1047, 8, Sound::Quiet);
+}
+
+void lineSound(uint32_t cleared, bool levelUp) {
+  if (levelUp)
+    Sound::play(LevelUp, Sound::Important);
+  else if (cleared == 1)
+    Sound::play(One, Sound::Important);
+  else if (cleared == 2)
+    Sound::play(Two, Sound::Important);
+  else if (cleared == 3)
+    Sound::play(Three, Sound::Important);
+  else
+    Sound::play(Four, Sound::Important);
+}
+
 void play(const Buttons &buttons, uint32_t now) {
+  const uint32_t lines = game.lines, landed = game.landed;
+  const int level = game.level();
   const ButtonInput &left = buttons[ButtonId::LeftUp];
   const ButtonInput &right = buttons[ButtonId::LeftDown];
   const ButtonInput &turn = buttons[ButtonId::RightUp];
   if (left.action() && !right.held)
-    game.move(-1);
+    shift(-1);
   if (right.action() && !left.held)
-    game.move(1);
+    shift(1);
   // A tap turns at once. Keep holding to swap the piece instead.
   if (turn.pressed) {
-    game.rotate();
+    if (game.rotate())
+      Sound::play(Turn, Sound::Quiet);
     swapArmed = true;
   } else if (swapArmed && turn.heldFor(now) >= SwapHoldMs) {
-    game.swapHeld();
+    if (game.swapHeld())
+      Sound::play(Swap);
     swapArmed = false;
   }
-  if (buttons[ButtonId::RightDown].pressed)
+  const bool drop = buttons[ButtonId::RightDown].pressed;
+  if (drop)
     game.hardDrop();
   else
     game.step(flow.elapsedMs);
@@ -57,16 +95,25 @@ void play(const Buttons &buttons, uint32_t now) {
       best = game.score;
       Store::put(BestKey, best);
     }
+    Sound::result(record);
+  } else if (game.lines != lines) {
+    lineSound(game.lines - lines, game.level() != level);
+  } else if (game.landed != landed) {
+    if (drop)
+      Sound::play(Drop);
+    else
+      Sound::play(Land);
   }
 }
 
 void update(const Buttons &buttons, uint32_t now) {
-  if (flow.screen == GameFlow::Playing) {
-    flow.update(buttons, now);
+  const GameFlow::Screen before = flow.screen;
+  const GameFlow::Event event = flow.update(buttons, now);
+  Sound::screenChange(before, flow, event);
+  if (before == GameFlow::Playing)
     play(buttons, now);
-  } else if (flow.update(buttons, now) == GameFlow::Start) {
+  else if (event == GameFlow::Start)
     start();
-  }
 }
 
 void preview(Adafruit_SSD1306 &d, int y, int8_t type) {

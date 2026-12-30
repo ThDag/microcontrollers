@@ -2,6 +2,7 @@
 #include "BluetoothMouse.h"
 #include "BoardGyro.h"
 #include "Icons.h"
+#include "Sound.h"
 #include "Ui.h"
 
 namespace {
@@ -57,8 +58,10 @@ void controls(const Buttons &buttons, uint32_t now) {
         orientation = (orientation + 1) % 4;
       else
         speed = (speed + 1) % 3;
+      Sound::play(Sound::Select);
     } else if (now - controlStart < 700) {
       calibrate(now);
+      Sound::play(Sound::Select);
     }
   }
 }
@@ -72,6 +75,7 @@ MouseDelta sample(uint32_t now) {
     if (now - lastSample > 250) {
       gyroOk = false;
       dirty = true;
+      Sound::play(Sound::Error, Sound::Important);
     }
     return {};
   }
@@ -81,6 +85,8 @@ MouseDelta sample(uint32_t now) {
   if (!motion.ready()) {
     const unsigned previous = motion.progress();
     motion.calibrate(rates);
+    if (motion.ready())
+      Sound::play(Sound::Ready);
     // Limit OLED transfers while collecting samples on the same I2C bus.
     constexpr unsigned step = MouseMotion::CalibrationSamples / 8;
     if (previous / step != motion.progress() / step)
@@ -98,6 +104,10 @@ void update(const Buttons &buttons, uint32_t now) {
     connected = ready;
     motion.pause();
     dirty = true;
+    if (connected)
+      Sound::play(Sound::Start);
+    else
+      Sound::play(Sound::Back);
   }
 
   controls(buttons, now);

@@ -1,4 +1,5 @@
 #include "Launcher.h"
+#include "Sound.h"
 #include "Ui.h"
 
 extern const App tetrisApp;
@@ -6,6 +7,7 @@ extern const App snakeApp;
 extern const App lighthouseApp;
 extern const App panicApp;
 extern const App gravityMazeApp;
+extern const App synthApp;
 extern const App mouseApp;
 extern const App micStreamApp;
 extern const App buttonTestApp;
@@ -13,8 +15,8 @@ extern const App settingsApp;
 
 namespace {
 const App *const apps[] = {&lighthouseApp,  &panicApp, &tetrisApp,    &snakeApp,
-                           &gravityMazeApp, &mouseApp, &micStreamApp, &buttonTestApp,
-                           &settingsApp};
+                           &gravityMazeApp, &synthApp, &mouseApp,     &micStreamApp,
+                           &buttonTestApp,  &settingsApp};
 constexpr int appCount = sizeof(apps) / sizeof(apps[0]);
 constexpr uint32_t SlideMs = 130;
 constexpr int Middle = 50, Spacing = 46;
@@ -26,6 +28,7 @@ void Launcher::select(int step, uint32_t now) {
   selected = (selected + step + appCount) % appCount;
   direction = step;
   movedAt = now;
+  Sound::play(Sound::Select);
 }
 
 const App *Launcher::update(const Buttons &buttons, uint32_t now) {
@@ -64,7 +67,7 @@ void Launcher::draw(Adafruit_SSD1306 &display) const {
   Ui::tiny(display, 48, 95, "OPEN");
 
   for (int i = 0; i < appCount; ++i) {
-    const int x = 32 - appCount * 7 / 2 + i * 7 + 2;
+    const int x = 32 - appCount * 3 + i * 6 + 2;
     if (i == selected)
       display.fillRect(x - 1, 121, 5, 5, SSD1306_WHITE);
     else

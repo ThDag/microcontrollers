@@ -4,6 +4,7 @@
 #include "MicAudio.h"
 #include "Microphone.h"
 #include "NightView.h"
+#include "Sound.h"
 #include "TiltGame.h"
 #include "Ui.h"
 
@@ -24,6 +25,30 @@ uint32_t best;
 uint8_t stars[StoryNights], met[StoryNights]; // met: who has ever been saved, by night
 bool rowed, aimed, blown; // what the first night still has to teach
 float swept;
+uint32_t beatAt; // when the heart last beat
+
+using Sound::Note;
+constexpr Note Horn[] = {{330, 330}, {247, 420}};
+constexpr Note Heartbeat[] = {{196, 28}, {0, 70}, {165, 36}};
+constexpr Note Thud[] = {{220, 20}, {147, 40}};
+constexpr Note Thunder[] = {{185, 40}, {123, 50}, {165, 40}, {110, 70}, {139, 50}, {104, 120}};
+constexpr Note Boarding[] = {{1319, 60}, {1760, 100}};
+constexpr Note Refuse[] = {{392, 70}, {0, 40}, {392, 90}};
+constexpr Note Safe[] = {{1568, 70}, {1976, 70}, {2349, 160}};
+constexpr Note Bite[] = {{1245, 30}, {415, 40}, {1109, 30}, {311, 50}, {208, 160}};
+constexpr Note Crash[] = {{523, 25}, {196, 40}, {330, 25}, {131, 130}};
+constexpr Note Swamped[] = {{1047, 30}, {740, 40}, {523, 50}, {370, 60}, {262, 120}};
+constexpr Note Warning[] = {{2093, 60}, {0, 50}, {2093, 60}, {0, 50}, {2093, 60}};
+constexpr Note OilLow[] = {{1175, 90}, {0, 60}, {880, 140}};
+constexpr Note OilOut[] = {{1175, 110}, {880, 110}, {587, 110}, {392, 240}};
+constexpr Note Refill[] = {{1047, 40}, {1319, 40}, {1568, 40}, {2093, 80}};
+constexpr Note Swell[] = {{147, 90}, {175, 90}, {208, 90}, {247, 90}, {294, 160}};
+constexpr Note Shriek[] = {{2960, 40}, {2349, 40}, {2960, 40}, {2217, 40}, {1480, 120}};
+constexpr Note EyeOpens[] = {{208, 200}, {294, 320}};
+constexpr Note EyeDies[] = {{2960, 90}, {2489, 90}, {2093, 90}, {1760, 90}, {1245, 110},
+                            {880, 130}, {587, 160}, {370, 200}, {208, 400}};
+constexpr Note Sinks[] = {{880, 200}, {740, 200}, {622, 220}, {523, 240}, {370, 300}, {262, 500}};
+constexpr Note Sunrise[] = {{784, 180}, {1047, 180}, {1319, 180}, {1568, 260}, {1319, 130}, {2093, 600}};
 
 // Up to ten letters on a line.
 constexpr const char *briefings[StoryNights + 1] = {
@@ -93,6 +118,7 @@ void begin() {
   rowed = aimed = blown = passed(0);
   swept = 0;
   bothRightMs = loudMs = 0;
+  beatAt = 0;
 }
 
 void finish(uint32_t now) {
@@ -102,6 +128,8 @@ void finish(uint32_t now) {
     record = game.saved > static_cast<int>(best);
     if (record)
       flow.records.putUInt(BestKey, best = game.saved);
+    if (record)
+      Sound::play(Sound::Record, Sound::Important);
     return;
   }
   const uint8_t earned = max<int>(stars[chosen], game.stars());
@@ -118,14 +146,107 @@ void finish(uint32_t now) {
 bool hornSounded(const Buttons &buttons, uint32_t ms) {
   int16_t samples[160];
   int count;
+  // The microphone hears the buzzer, so skip that part of a blast and go on after.
+  const bool deaf = Sound::audible();
   while (listening && (count = Microphone::read(samples, 160)) > 0) {
     // A noise that goes on is learned as background. A blast is not.
-    loudness.add(samples, count, loudMs > 0 && loudMs < 700);
+    if (!deaf)
+      loudness.add(samples, count, loudMs > 0 && loudMs < 700);
   }
-  loudMs = loudness.loud() ? loudMs + ms : 0; // clicks from the buttons are shorter
+  if (!deaf)
+    loudMs = loudness.loud() ? loudMs + ms : 0; // clicks from the buttons are shorter
   const bool both = buttons[ButtonId::RightUp].held && buttons[ButtonId::RightDown].held;
   bothRightMs = both ? bothRightMs + ms : 0;
-  return bothRightMs > 110 || (loudMs > 140 && loudMs < 700);
+  return bothRightMs > 110 || (!deaf && loudMs > 140 && loudMs < 700);
+}
+
+void spoken(Say say) {
+  using Sound::play;
+  using Sound::Important;
+  switch (say) {
+    case Say::Aboard: return play(Boarding);
+    case Say::BoatFull:
+    case Say::EdgeOfSea: return play(Refuse);
+    case Say::Home: return play(Safe, Important);
+    case Say::Snatched:
+    case Say::Bitten: return play(Bite, Important);
+    case Say::Crash: return play(Crash, Important);
+    case Say::Drenched: return play(Swamped, Important);
+    case Say::Struck: return play(Warning, Important);
+    case Say::LampLow: return play(OilLow);
+    case Say::LampOut: return play(OilOut);
+    case Say::Barrel: return play(Refill);
+    case Say::WaveComes: return play(Swell, Important);
+    case Say::Exposed:
+    case Say::EyeBurns: return play(Shriek, Important);
+    case Say::EyeOpens: return play(EyeOpens, Important);
+    case Say::EyeDies: return play(EyeDies, Important);
+    default: return;
+  }
+}
+
+// The game as it was before a step, to notice what the step changed.
+struct Moment {
+  Game::Phase phase;
+  Say said;
+  float saidFor, horn, jolt, oars[2], answering[MaxSouls];
+  bool lightning;
+};
+
+Moment moment() {
+  Moment m = {};
+  m.phase = game.phase;
+  m.said = game.said;
+  m.saidFor = game.saidFor;
+  m.horn = game.horn;
+  m.jolt = game.jolt;
+  m.lightning = game.lightning;
+  for (int i = 0; i < 2; ++i)
+    m.oars[i] = game.oars[i].phase;
+  for (int i = 0; i < MaxSouls; ++i)
+    m.answering[i] = game.souls[i].answering;
+  return m;
+}
+
+void sounds(const Moment &last, uint32_t now) {
+  if (game.phase != last.phase) {
+    if (game.phase == Game::Sinking)
+      Sound::play(Sinks, Sound::Important);
+    else if (game.phase == Game::Dawn)
+      Sound::play(Sunrise, Sound::Important);
+    else if (last.phase == Game::Rowing)
+      Sound::play(Sound::GameOver, Sound::Important);
+    return;
+  }
+  if (game.phase != Game::Rowing)
+    return;
+
+  if (game.said != last.said || game.saidFor < last.saidFor)
+    spoken(game.said);
+  else if (game.jolt > last.jolt + 0.05f)
+    Sound::play(Thud);
+  if (game.lightning && !last.lightning)
+    Sound::play(Thunder);
+  if (game.horn > last.horn)
+    Sound::play(Horn);
+  // Everyone answers the horn in a voice of their own. False lights never do.
+  for (int i = 0; i < MaxSouls; ++i) {
+    if (game.souls[i].answering > last.answering[i])
+      Sound::tone(1400 + game.souls[i].who * 173 % 900, 110);
+  }
+
+  // The heart beats faster as something the crew has noticed comes closer.
+  if (const Lurker *near = game.threat()) {
+    if (now - beatAt >= 300 + 45 * distance(near->at, game.boat)) {
+      beatAt = now;
+      Sound::play(Heartbeat, Sound::Quiet);
+    }
+  }
+  for (int i = 0; i < 2; ++i) { // a well timed stroke knocks higher
+    const Oar &oar = game.oars[i];
+    if (oar.phase > 0 && (last.oars[i] == 0 || oar.phase < last.oars[i]))
+      Sound::tone(oar.power > 1 ? 392 : 262, 12, Sound::Quiet);
+  }
 }
 
 void update(const Buttons &buttons, uint32_t now) {
@@ -156,6 +277,7 @@ void update(const Buttons &buttons, uint32_t now) {
     if (cardMs > 350 && buttons[ButtonId::RightDown].pressed) {
       --card;
       cardMs = 0;
+      Sound::play(Sound::Select);
     }
     return;
   }
@@ -168,7 +290,9 @@ void update(const Buttons &buttons, uint32_t now) {
   }
   in.turn = flow.filter.turn(flow.rates);
   in.horn = hornSounded(buttons, flow.elapsedMs);
+  const Moment last = moment();
   game.step(in, flow.elapsedMs);
+  sounds(last, now);
 
   rowed |= length(game.boat) > 16;
   swept += fabsf(in.turn) * flow.elapsedMs * 0.001f;

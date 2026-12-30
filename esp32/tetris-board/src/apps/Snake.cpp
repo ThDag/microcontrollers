@@ -2,6 +2,7 @@
 #include "App.h"
 #include "GameFlow.h"
 #include "Icons.h"
+#include "Sound.h"
 #include "Store.h"
 #include "Ui.h"
 
@@ -9,6 +10,7 @@ namespace {
 using namespace Snake;
 constexpr int White = SSD1306_WHITE, Black = SSD1306_BLACK;
 constexpr int CellSize = 5, Left = 2, Top = 24;
+constexpr Sound::Note Eat[] = {{1568, 35}, {2349, 55}};
 
 GameFlow flow;
 Game game;
@@ -26,16 +28,22 @@ void open() {
 
 void pause() { flow.pause(); }
 
+void turn(const ButtonInput &button, Point direction) {
+  if (!button.pressed)
+    return;
+  game.turn(direction);
+  Sound::tone(988, 10, Sound::Quiet);
+}
+
 void play(const Buttons &buttons, uint32_t now) {
-  if (buttons[ButtonId::LeftUp].pressed)
-    game.turn({-1, 0});
-  if (buttons[ButtonId::LeftDown].pressed)
-    game.turn({0, 1});
-  if (buttons[ButtonId::RightUp].pressed)
-    game.turn({0, -1});
-  if (buttons[ButtonId::RightDown].pressed)
-    game.turn({1, 0});
+  turn(buttons[ButtonId::LeftUp], {-1, 0});
+  turn(buttons[ButtonId::LeftDown], {0, 1});
+  turn(buttons[ButtonId::RightUp], {0, -1});
+  turn(buttons[ButtonId::RightDown], {1, 0});
+  const int score = game.score();
   game.step(flow.elapsedMs);
+  if (game.score() != score)
+    Sound::play(Eat);
 
   if (game.crashed || game.won) {
     flow.finish(now, 900); // time to see what went wrong
@@ -44,13 +52,15 @@ void play(const Buttons &buttons, uint32_t now) {
       best = game.score();
       Store::put(bestKey(), best);
     }
+    Sound::result(record);
   }
 }
 
 void update(const Buttons &buttons, uint32_t now) {
-  const bool playing = flow.screen == GameFlow::Playing;
+  const GameFlow::Screen before = flow.screen;
   const GameFlow::Event event = flow.update(buttons, now);
-  if (playing) {
+  Sound::screenChange(before, flow, event);
+  if (before == GameFlow::Playing) {
     play(buttons, now);
   } else if (event == GameFlow::Start) {
     game.start(esp_random(), wrap);

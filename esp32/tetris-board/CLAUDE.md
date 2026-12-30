@@ -11,7 +11,7 @@ pio run                      # build; also fetches the libraries the tests need
 pio run -t upload            # flash over USB
 pio device monitor           # serial at 115200
 tests/run.sh                 # all host tests, in parallel, no board needed
-tests/run.sh .pio/shots      # same, and save simulated screens as PBM images
+tests/run.sh .pio/shots      # same, and save simulated screens (PBM) and the synth (WAV)
 ```
 
 Single suites (after `tests/run.sh` has created `.pio/tests`):
@@ -21,6 +21,7 @@ c++ -std=c++11 -Iinclude tests/game_logic.cpp src/Tetris.cpp src/Snake.cpp src/G
 c++ -std=c++11 -Iinclude tests/tilt_games.cpp src/GravityMaze.cpp -o .pio/tests/tilt_games && .pio/tests/tilt_games
 c++ -std=c++11 -Iinclude tests/panic.cpp src/Panic.cpp -o .pio/tests/panic && .pio/tests/panic
 c++ -std=c++11 -O2 -Iinclude tests/lighthouse.cpp src/Lighthouse.cpp -o .pio/tests/lighthouse && .pio/tests/lighthouse
+c++ -std=c++11 -O2 -Iinclude tests/synth.cpp src/Synth.cpp -o .pio/tests/synth && .pio/tests/synth
 node tests/mic_player.cjs    # the web page in web/mic.html
 ```
 
@@ -32,7 +33,7 @@ node tests/mic_player.cjs    # the web page in web/mic.html
 
 **Nothing may block the loop.** Rendering only fills the framebuffer. `Screen` compares it with what the panel holds and sends changed bytes one page per loop, so never call Adafruit's `display()`. The simulator fails if one loop spends over 5 ms on the bus. The OLED and the LSM6DSM motion sensor share that I²C bus.
 
-**Rules are separate from presentation.** `src/{Lighthouse,Panic,Tetris,Snake,GravityMaze}.cpp` are Arduino-free, seeded and stepped by elapsed milliseconds, so host tests can drive them. The matching files in `src/apps/` handle screens, input and records. `GameFlow` owns the title/pause/result screens and their button meanings for every game; `TiltGame` extends it with calibration for Lighthouse, Panic and Gravity Maze. In Panic, a new micro-game needs a `Kind`, a time limit and rules in `src/Panic.cpp`, a command and picture in `src/apps/Panic.cpp`, and a strategy for the bot in `tests/panic.cpp`, which checks it can be won at top speed but not by idling.
+**Rules are separate from presentation.** `src/{Lighthouse,Panic,Tetris,Snake,GravityMaze}.cpp` are Arduino-free, seeded and stepped by elapsed milliseconds, so host tests can drive them. The matching files in `src/apps/` handle screens, input and records. `GameFlow` owns the title/pause/result screens and their button meanings for every game; `TiltGame` extends it with calibration for Lighthouse, Panic, Gravity Maze and Synth. In Panic, a new micro-game needs a `Kind`, a time limit and rules in `src/Panic.cpp`, a command and picture in `src/apps/Panic.cpp`, and a strategy for the bot in `tests/panic.cpp`, which checks it can be won at top speed but not by idling.
 
 **Lighthouse** has a third part: `src/NightView.cpp` draws the 3D scene straight into the SSD1306 framebuffer, also without Arduino code, and `src/apps/Lighthouse.cpp` adds the text on top. It must stay fast: skip pixels nothing lights, and avoid `double` math, which the ESP32 does in software. The lamp cone on screen (`aimLamp`) and the rule for what is lit (`Game::beamOn`) have to agree. The story nights use fixed seeds in `plans`, so changing how `Game::build` draws random numbers changes every map. `tests/lighthouse.cpp` rows all of them with a bot and checks that pointing the lamp straight ahead is not enough. Progress is one value per night, `lh0` to `lh7`: stars in the low byte, then a bit per person saved.
 
@@ -43,6 +44,10 @@ node tests/mic_player.cjs    # the web page in web/mic.html
 **Motion.** `BoardGyro` converts readings to the upright controller frame (the board is mounted with its top pointing right). `TiltFilter` and `MouseMotion` only see that frame. `TiltFilter::turn` gives turning around the vertical at any holding angle, and the filter keeps correcting gyro drift whenever the board is nearly still.
 
 **Microphone.** Always read it through `Microphone`: the ESP32 returns each pair of 16-bit mono samples reversed (measured on this board), and `restoreOrder` undoes that. The page in `web/mic.html` resamples the stream as one continuous signal, because converting each message separately is audible. It is served over plain HTTP, so AudioWorklet is unavailable.
+
+**Sound.** `Sound` plays short tunes on the buzzer with LEDC, one note at a time, moved along by the loop. Tunes are `Note` arrays with a priority, kept next to the app that uses them. The rules stay silent: apps compare the game before and after a step to decide what to play. The microphone hears the buzzer, so anything that listens must discard samples while `Sound::audible()`, and nothing may sound while MicStream captures or during Panic's Blow. Stop the sound before blocking work or light sleep, or a note stays on and heats the coil.
+
+**Synth.** `src/Synth.cpp` (engine) and `src/SynthView.cpp` (picture) have no Arduino code. The engine renders samples on demand, and `Speaker` streams them to the buzzer pin as PDM over I2S0, the same unit the microphone uses. The app tops up 33 ms of buffer every loop, so nothing in Synth may take longer than that. Per-sample code must avoid `double`, `sinf` and division where it can. A small buzzer plays little below 500 Hz, so give sounds their character above that.
 
 **Radios.** `MicNetwork` callbacks run on the Wi-Fi and HTTP tasks, and `BluetoothMouse` callbacks on the BLE task. They only exchange atomics and a bounded single-producer queue with the loop. Bluetooth stays initialized after Mouse is first opened, so `nap()` must not enter light sleep while `btStarted()`.
 
