@@ -299,6 +299,7 @@ void notifyMuted() {}
 }
 namespace BluetoothMouse {
 void open() { bluetooth = true; }
+bool linked() { return false; }
 bool ready() { return false; }
 void send(uint8_t, MouseDelta) {}
 void close() {}

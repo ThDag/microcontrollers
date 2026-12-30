@@ -12,7 +12,7 @@ constexpr const char *speedNames[] = {"SLOW", "MED", "FAST"};
 constexpr const char *pitchNames[] = {"-Y", "+X", "+Y", "-X"};
 uint8_t speed = 1, orientation = 0;
 MouseMotion motion;
-bool gyroOk, connected, dirty, paused;
+bool gyroOk, linked, connected, dirty, paused;
 uint32_t lastPoll, lastSample, controlStart;
 bool controlUp, bothLeft;
 
@@ -25,7 +25,7 @@ void calibrate(uint32_t now) {
 
 void open() {
   BluetoothMouse::open();
-  paused = connected = false;
+  paused = linked = connected = false;
   calibrate(millis());
 }
 
@@ -110,6 +110,11 @@ void update(const Buttons &buttons, uint32_t now) {
       Sound::play(Sound::Back);
   }
 
+  if (BluetoothMouse::linked() != linked) {
+    linked = !linked;
+    dirty = true;
+  }
+
   controls(buttons, now);
   const MouseDelta delta = sample(now);
   if (connected) {
@@ -125,7 +130,7 @@ bool keepAwake() { return true; }
 void draw(Adafruit_SSD1306 &display) {
   dirty = false;
   Ui::title(display, BluetoothMouse::Name);
-  Ui::centered(display, 19, connected ? "Connected" : "Pair BLE");
+  Ui::centered(display, 19, connected ? "Connected" : linked ? "Securing" : "Pair BLE");
   display.setCursor(5, 32);
   if (!gyroOk) {
     display.print(F("Gyro error"));

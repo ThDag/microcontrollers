@@ -166,7 +166,7 @@ If Sound is off in Settings, Synth runs silently.
 ## Bluetooth mouse
 
 1. Select **Mouse** and press the **lower right** button. Release the buttons and leave the board still on a desk until the calibration bar disappears. Movement restarts the measurement.
-2. In the computer's Bluetooth settings, pair with **Air Mouse**. The OLED shows **Connected** when the computer is ready for mouse reports.
+2. In the computer's Bluetooth settings, pair with **Air Mouse**. The OLED shows **Connected** when the computer is ready for mouse reports. **Securing** means it has connected but the encrypted link is not ready yet.
 3. Hold the board roughly level, component side up. Turn it left or right to move horizontally. Tip the far edge up or down to move vertically. Stop rotating to stop the pointer.
 
 | Button | Mouse action |
