@@ -108,6 +108,37 @@ int main(int argc, char **argv) {
   playSteps(63.5f);
   assert(synth.kicks == 16 && synth.step == 63);
 
+  // The player's own beat plays what was put in, joins the others once there is
+  // something in it, and survives a restart.
+  synth.start(0);
+  synth.beat = NoDrums;
+  synth.nextBeat();
+  assert(synth.beat == 0);
+  synth.own[KickRow] = 1 << 0 | 1 << 3 | 1 << 10;
+  synth.own[SnareRow] = 1 << 7;
+  synth.beat = NoDrums;
+  synth.nextBeat();
+  assert(synth.beat == Own);
+  synth.start(1);
+  assert(synth.hasOwn() && synth.beat != Own);
+  synth.beat = Own;
+  playSteps(63.5f);
+  assert(synth.kicks == 12 && synth.snares == 4);
+  // A roll is two hats, with or without one in the hat's row.
+  synth.start(0);
+  synth.beat = Own;
+  memset(synth.own, 0, sizeof(synth.own));
+  synth.own[RollRow] = 1 << 4;
+  int rises = 0;
+  float level = 0;
+  for (int i = 0; i < 160; ++i) {
+    playSteps(0.1f);
+    rises += synth.hatLevel > level + 0.1f;
+    level = synth.hatLevel;
+  }
+  assert(rises == 2);
+  synth.start(0);
+
   // A press sounds within two blocks, even between steps, and holding goes on.
   playSteps(0.3f);
   const uint32_t before = synth.notes;
@@ -162,7 +193,7 @@ int main(int argc, char **argv) {
   float edge[2];
   for (int i = 0; i < 2; ++i) {
     synth.start(0);
-    synth.beat = BeatCount - 1; // no drums
+    synth.beat = NoDrums;
     synth.controls.bright = i ? 1 : -1;
     playSteps(8);
     const Audio audio = playSteps(32);

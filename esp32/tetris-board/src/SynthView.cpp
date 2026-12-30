@@ -216,7 +216,7 @@ void View::dubstep(const Engine &e) {
 
 // The pattern as a ring: blocks for kicks, crosses for snares, specks for hats.
 void View::sequence(const Engine &e) {
-  const Beat &b = beats[e.beat];
+  const uint16_t *drums = e.rows();
   for (int s = 0; s < Bar; ++s) {
     const float a = Turn * s / Bar, x = MidX + StepRing * sinf(a), y = MidY - StepRing * cosf(a);
     const int px = int(x + 0.5f), py = int(y + 0.5f);
@@ -226,14 +226,14 @@ void View::sequence(const Engine &e) {
       box(px - 2, py - 2, 5, 5);
       continue;
     }
-    if (b.kick >> s & 1) {
+    if (drums[KickRow] >> s & 1) {
       box(px - 2, py - 2, 5, 5, Black);
       box(px - 1, py - 1, 3, 3);
-    } else if (b.snare >> s & 1) {
+    } else if (drums[SnareRow] >> s & 1) {
       box(px - 2, py - 2, 5, 5, Black);
       box(px - 1, py, 3, 1);
       box(px, py - 1, 1, 3);
-    } else if ((b.hat | b.open) >> s & 1) {
+    } else if ((drums[HatRow] | drums[OpenRow] | drums[RollRow]) >> s & 1) {
       box(px - 1, py - 1, 3, 3, Black);
       dot(px, py);
     }
@@ -394,6 +394,78 @@ void View::draw(uint8_t *buffer, const Engine &e, uint32_t ms) {
   if (e.build > 0.8f && e.step % 2 == 0) // strobe
     for (int i = 0; i < 1024; ++i)
       buffer[i] ^= 0xFF;
+}
+
+void View::drawEditor(uint8_t *buffer, const Engine &e, int row, int at, uint32_t ms) {
+  frame = buffer;
+  constexpr int CenterY = 36;
+  const float dt = fminf(ms, 100) * 0.001f, soon = fminf(1, dt * 14);
+  time += dt;
+  const int now = e.step % Bar;
+
+  // A hand sweeps around with the song and leaves a fading trail.
+  const float hand = Turn * (now + e.within) / Bar;
+  for (int i = 20; i >= 0; --i) {
+    const float a = hand - i * 0.045f, sx = sinf(a), cy = -cosf(a);
+    for (int r = 4; r < 33; ++r) {
+      const int x = int(MidX + r * sx + 0.5f), y = int(CenterY + r * cy + 0.5f);
+      if (!i || 7 - i / 3 > Pattern[y & 3][x & 3])
+        dot(x, y);
+    }
+  }
+  const float beatSize = 2 + 2.5f * e.kickLevel;
+  for (int y = -5; y <= 5; ++y)
+    for (int x = -5; x <= 5; ++x)
+      if (x * x + y * y <= beatSize * beatSize)
+        dot(MidX + x, CenterY + y);
+
+  // The chosen drum swings out to the big ring, and the others move inward.
+  for (int r = 0, inner = 0; r < RowCount; ++r) {
+    const float home = r == row ? 27.5f : 20 - 4 * inner++;
+    radius[r] += (home - radius[r]) * soon;
+    for (int s = 0; s < Bar; ++s) {
+      const bool hit = e.own[r] >> s & 1, playing = hit && s == now;
+      const float a = Turn * s / Bar;
+      const int x = int(MidX + radius[r] * sinf(a) + 0.5f);
+      const int y = int(CenterY - radius[r] * cosf(a) + 0.5f);
+      if (r != row) {
+        if (hit)
+          box(x - playing, y - playing, 2 + playing, 2 + playing);
+        continue;
+      }
+      const int half = playing ? 3 : hit ? 2 : s % 4 ? 0 : 1; // beats are easier to find
+      box(x - half - 1, y - half - 1, 2 * half + 3, 2 * half + 3, Black);
+      box(x - half, y - half, 2 * half + 1, 2 * half + 1);
+      if (half == 1)
+        dot(x, y, Black);
+    }
+  }
+  // Four corners frame the step, taking the short way around.
+  float away = Turn * at / Bar - cursor;
+  away -= Turn * floorf(away / Turn + 0.5f);
+  cursor += away * fminf(1, dt * 22);
+  const int x = int(MidX + 27.5f * sinf(cursor) + 0.5f);
+  const int y = int(CenterY - 27.5f * cosf(cursor) + 0.5f);
+  for (int i = 0; i < 4; ++i) {
+    const int sx = i % 2 ? 1 : -1, sy = i / 2 ? 1 : -1;
+    for (int n = 0; n < 3; ++n) {
+      dot(x + sx * (4 - n), y + sy * 4);
+      dot(x + sx * 4, y + sy * (4 - n));
+    }
+  }
+  box(0, NameTop, Width, EditorBottom - NameTop, Black);
+
+  // The whole beat at a glance: a line per drum, with the song running through.
+  constexpr int Top = NameBottom + 2;
+  for (int r = 0; r < RowCount; ++r)
+    for (int s = 0; s < Bar; ++s) {
+      if (e.own[r] >> s & 1)
+        box(s * 4, Top + r * 3, 3, 2);
+      else if (r == row)
+        dot(s * 4 + 1, Top + r * 3);
+    }
+  box(now * 4, Top - 1, 3, RowCount * 3, Flip);
+  box(at * 4, Top + RowCount * 3, 3, 1);
 }
 
 void drawTitle(uint8_t *buffer, uint32_t ms, int bottom) {

@@ -572,6 +572,49 @@ int main(int argc, char **argv) {
     snprintf(name, sizeof(name), "synth-drop-%d", i);
     shot(name);
   }
+  // Make a beat: hold the vibe button, change some steps, and find it saved.
+  // Only looking at the copy it starts with makes no beat.
+  run(1500);
+  press(D8, 500);
+  run(400);
+  press(D1, 700);
+  shot("editor-unchanged");
+  assert(!flash.count("board/beatA") && !flash.count("board/beatB"));
+  press(D8, 500);
+  run(400);
+  shot("editor");
+  press(D4); // takes away the kick on the first step
+  press(D8);
+  press(D8);
+  press(D8);
+  press(D4);
+  run(300);
+  shot("editor-kick");
+  press(D1);
+  press(D1);
+  press(D1);
+  run(80);
+  shot("editor-moving");
+  press(D4);
+  run(500);
+  shot("editor-open");
+  press(D1);
+  press(D8, 700); // runs along
+  press(D4, 1000); // held: wipes the row
+  shot("editor-cleared");
+  down[D6] = down[D8] = true; // pausing comes back to the editor
+  run(450);
+  down[D6] = down[D8] = false;
+  run(300);
+  assert(!speakerOn && flash["board/beatA"]);
+  press(D4);
+  run(500);
+  shot("editor-again");
+  press(D1, 700);
+  shot("editor-done");
+  const uint16_t kicks = flash["board/beatA"], opens = flash["board/beatB"] >> 16;
+  assert(!(kicks & 1) && (kicks & 8) && (opens & 8));
+  assert(flash["board/beatC"] == 0);
   printf("Longest wait on the bus in Synth: %.1f ms\n", longestLoopUs / 1000.0);
   assert(longestLoopUs < 5000 && ranDry == 0);
   down[D6] = down[D8] = true; // pausing hands the buzzer back

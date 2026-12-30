@@ -158,10 +158,27 @@ A groovebox: drums, bass, chords and a lead, made on the board while you play. E
 | **Upper left**, tap | Next beat, including one without drums |
 | **Upper left**, hold while playing the lead | Record. The notes repeat every two bars, and more can be added. Hold without playing to erase. |
 | **Lower left**, tap | Next vibe: NEON, ACID, MIDNIGHT, LOFI, ARCADE or DUBSTEP |
+| **Lower left**, hold | Edit your own beat |
 
 Each vibe has its own tempo, chords, instruments and picture. The shape in the middle is the actual sound wave. The ring around it is the beat: blocks are kicks, crosses are snares, specks are hats, and the outer dots are your recording. The recording is lost when you restart or leave.
 
 If Sound is off in Settings, Synth runs silently.
+
+### Your own beat
+
+Hold the **lower left** button while playing to open the beat editor. The song keeps going, with everything but the drums turned down. The first time, it starts from a copy of the beat that was playing, so pick **NO DRUMS** first for an empty one.
+
+The big ring is the drum you are editing, with one place for each of the 16 steps, clockwise from the top. The small rings are the other drums, and the lines below show the whole beat.
+
+| Button | Action |
+| --- | --- |
+| **Upper left / lower left** | Move one step back or forward. Hold to run along. |
+| **Lower right**, tap | Add or remove a hit |
+| **Lower right**, hold | Clear this drum |
+| **Upper right**, tap | Next drum: kick, snare, hat, open hat, hat roll |
+| **Upper right**, hold | Done |
+
+Kicks and snares on the four beats, marked with squares, are louder than those between them. The beat is saved as **MY BEAT**, comes after **NO DRUMS** when you tap through the beats, and survives a power loss. There is room for one. The built-in beats never change.
 
 ## Bluetooth mouse
 

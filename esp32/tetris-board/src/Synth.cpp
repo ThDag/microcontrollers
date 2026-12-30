@@ -1,4 +1,6 @@
 #include "Synth.h"
+#include <new>
+#include <string.h>
 
 namespace Synth {
 namespace {
@@ -13,19 +15,19 @@ constexpr float wubSpeeds[WubRates] = {1, 1.5f, 2, 3, 4}; // per beat
 }
 
 const Beat beats[BeatCount] = {
-    {"FLOOR", hits("x...x...x...x..."), hits("....x.......x..."),
-     hits("x.xxx.xxx.xxx.xx"), hits("..x...x...x...x."), 0},
-    {"BREAK", hits("x.x.......xx...."), hits("....x..x.x..x..x"),
-     hits("x.x.x.x.x.x.x.x."), hits("..............x."), 0},
-    {"TRAP", hits("x.....x..xx....."), hits("........x......."),
-     hits("x.x.x.xxx.x.xxx."), hits("..........x....."), hits("......xx....xx..")},
-    {"BOOM BAP", hits("x......x..x....."), hits("....x.......x..x"),
-     hits("x.x.x.x.x.x.x.x."), hits(".......x........"), 0},
-    {"HALF", hits("x..x......x....."), hits("........x......."),
-     hits("..x...x...x..xx."), hits("......x........."), hits(".............x..")},
-    {"GALLOP", hits("x..xx..xx..xx.x."), hits("....x.......x..."),
-     hits("x.xxx.xxx.xxx.xx"), 0, 0},
-    {"NO DRUMS", 0, 0, 0, 0, 0},
+    {"FLOOR", {hits("x...x...x...x..."), hits("....x.......x..."),
+     hits("x.xxx.xxx.xxx.xx"), hits("..x...x...x...x."), 0}},
+    {"BREAK", {hits("x.x.......xx...."), hits("....x..x.x..x..x"),
+     hits("x.x.x.x.x.x.x.x."), hits("..............x."), 0}},
+    {"TRAP", {hits("x.....x..xx....."), hits("........x......."),
+     hits("x.x.x.xxx.x.xxx."), hits("..........x....."), hits("......xx....xx..")}},
+    {"BOOM BAP", {hits("x......x..x....."), hits("....x.......x..x"),
+     hits("x.x.x.x.x.x.x.x."), hits(".......x........"), 0}},
+    {"HALF", {hits("x..x......x....."), hits("........x......."),
+     hits("..x...x...x..xx."), hits("......x........."), hits(".............x..")}},
+    {"GALLOP", {hits("x..xx..xx..xx.x."), hits("....x.......x..."),
+     hits("x.xxx.xxx.xxx.xx"), 0, 0}},
+    {"NO DRUMS", {0, 0, 0, 0, 0}},
 };
 
 const Vibe vibes[VibeCount] = {
@@ -113,7 +115,11 @@ void Filter::tune(float hz, float resonance) {
 // ---- Song ----
 
 void Engine::start(int which) {
-  *this = {};
+  uint16_t kept[RowCount];
+  memcpy(kept, own, sizeof(own));
+  // Cleared in place. A temporary copy would not fit on the board's stack.
+  new (this) Engine();
+  memcpy(own, kept, sizeof(own));
   noiseState = 0x9E3779B9;
   step = 4 * Bar - 1; // the first step to play is 0
   crashNext = true;
@@ -128,9 +134,9 @@ void Engine::start(int which) {
 
 void Engine::setVibe(int index) {
   // A beat the player picked stays. One that came with the old vibe does not.
-  const bool own = beat != song().beat;
+  const bool picked = beat != song().beat;
   vibe = index % VibeCount;
-  if (!own)
+  if (!picked)
     beat = song().beat;
   echoLength = int(clamp(3 * stepLength() / 2, 100, EchoSize));
   echoAt %= echoLength;
@@ -138,6 +144,15 @@ void Engine::setVibe(int index) {
   bassFade = fading(song().bassDecay);
   chordFade = fading(song().stabDecay);
 }
+
+bool Engine::hasOwn() const {
+  for (uint16_t row : own)
+    if (row)
+      return true;
+  return false;
+}
+
+void Engine::nextBeat() { beat = (beat + 1) % (hasOwn() ? BeatCount + 1 : BeatCount); }
 
 float Engine::stepLength() const { return Rate * 15.0f / song().bpm; }
 
@@ -186,6 +201,16 @@ void Engine::hitHat(float level, float seconds) {
 }
 void Engine::hitCrash() { crashLevel = 1; }
 
+void Engine::hear(int row) {
+  switch (row) {
+    case KickRow: return hitKick(1);
+    case SnareRow: return hitSnare(0.95f);
+    case OpenRow: return hitHat(0.7f, 0.09f);
+    case RollRow: halfHat = true; // and the second one follows
+    default: return hitHat(0.6f, 0.018f);
+  }
+}
+
 void Engine::leadNote(int which) {
   lastNote = which < 0 ? 0 : which;
   leadStepSize = hertz(inFive(lastNote)) * PerSample;
@@ -225,7 +250,7 @@ void Engine::drop() {
 // ---- Every step ----
 
 void Engine::drumStep(int s) {
-  const Beat &b = beats[beat];
+  const uint16_t *drums = rows();
   const uint16_t bit = 1 << s;
   halfHat = halfSnare = false;
   if (build > 0) { // a roll that keeps doubling
@@ -255,15 +280,15 @@ void Engine::drumStep(int s) {
     halfSnare = s > 12;
     return;
   }
-  if (b.kick & bit)
+  if (drums[KickRow] & bit)
     hitKick(s % 4 ? 0.85f : 1);
-  if (b.snare & bit)
+  if (drums[SnareRow] & bit)
     hitSnare(s % 4 ? 0.45f : 0.95f);
-  if (b.open & bit)
+  if (drums[OpenRow] & bit)
     hitHat(0.7f, 0.09f);
-  else if (b.hat & bit)
+  else if ((drums[HatRow] | drums[RollRow]) & bit)
     hitHat(s % 4 == 2 ? 0.6f : 0.4f, 0.018f);
-  halfHat = b.roll & bit;
+  halfHat = drums[RollRow] & bit;
 }
 
 void Engine::leadStep() {
@@ -355,7 +380,7 @@ void Engine::control() {
   bright += (clamp(controls.bright, -1, 1) - bright) * 0.03f;
   const float open = exp2f(bright * 1.7f + build * 1.5f + (dropSteps ? 0.5f : 0));
   gain += (1 - gain) * 0.02f;
-  body += ((breath ? 0 : 1) - body) * 0.08f;
+  body += ((breath ? 0 : editing ? 0.3f : 1) - body) * 0.08f;
 
   // Lead
   const float sway = sincePress > Rate * 0.4f && controls.lead ? 0.007f : 0;

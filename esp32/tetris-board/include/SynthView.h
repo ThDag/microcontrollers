@@ -9,6 +9,11 @@ class View {
 public:
   void reset(const Engine &engine);
   void draw(uint8_t *buffer, const Engine &engine, uint32_t ms);
+  // The player's own beat, on the rows above EditorBottom. The drum in `row`
+  // is the big ring, and `at` is the step the next press changes.
+  void drawEditor(uint8_t *buffer, const Engine &engine, int row, int at, uint32_t ms);
+  static constexpr int NameTop = 71, NameBottom = 82; // left empty for the drum's name
+  static constexpr int EditorBottom = 101;
 
 private:
   void neon(const Engine &e);
@@ -28,6 +33,7 @@ private:
   int nextWave, nextFlip;
   uint32_t notes, snares, kicks, drops; // already shown
   float spin, lean, time;
+  float radius[RowCount], cursor; // of the editor, on their way to where they belong
 };
 
 // Waves behind the name on the title screen, on the rows above `bottom`.

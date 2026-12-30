@@ -14,12 +14,17 @@ constexpr int LoopSteps = 2 * Bar;
 constexpr int Degrees = 13;    // lead notes within reach of a tilt
 constexpr int WubRates = 5;
 
+// The drums of a beat. A roll is two quick hats in one step.
+enum : int { KickRow, SnareRow, HatRow, OpenRow, RollRow, RowCount };
+
 struct Beat {
   const char *name; // up to 8 characters
-  uint16_t kick, snare, hat, open, roll; // a bit per step. A roll doubles the hat.
+  uint16_t rows[RowCount]; // a bit per step
 };
 constexpr int BeatCount = 7;
 extern const Beat beats[BeatCount];
+constexpr int NoDrums = BeatCount - 1;
+constexpr int Own = BeatCount; // the beat the player makes, after the others
 
 enum class Wave : uint8_t { Saw, Pulse, Bell, Soft };
 
@@ -68,17 +73,24 @@ private:
 
 class Engine {
 public:
-  void start(int vibe);
+  void start(int vibe); // keeps the player's own beat
   void render(int16_t *out, int count);
 
-  void nextBeat() { beat = (beat + 1) % BeatCount; }
+  void nextBeat(); // leaves out the player's own until there is one
   void setVibe(int index);
   void fill(); // drums run wild until the next bar
   // Lead notes played while recording repeat every two bars. Recording
   // without playing any wipes them.
   void record(bool on);
 
+  const uint16_t *rows() const { return beat == Own ? own : beats[beat].rows; }
+  const char *beatName() const { return beat == Own ? "MY BEAT" : beats[beat].name; }
+  bool hasOwn() const;
+  void hear(int row); // one hit, right now
+
   Controls controls;
+  uint16_t own[RowCount];
+  bool editing; // turns everything but the drums down
 
   // For the picture:
   int vibe, beat;
