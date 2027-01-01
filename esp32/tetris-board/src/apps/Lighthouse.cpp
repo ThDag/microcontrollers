@@ -22,20 +22,20 @@ int chosen, card; // card: pages left to read before a night begins
 uint32_t cardMs;
 uint32_t best;
 uint8_t stars[StoryNights], met[StoryNights]; // met: who has ever been saved, by night
-bool rowed, aimed, blown; // what the first night still has to teach
+bool rowed, looked, blown; // what the first night still has to teach
 float swept;
 
 // Up to ten letters on a line.
 constexpr const char *briefings[StoryNights + 1] = {
     "Three\npeople are\nout there.\nFind them.\nBring them\nhome.",
-    "Reefs. The\ntower beam\nshows them\nevery time\nit passes.\nRemember.",
-    "Something\nfollows.\nIt hates\nthe light.\nHold your\nlamp on it.",
+    "Rocks, and\nthe cold.\nThe bar is\nhow long\nthey can\nhold on.",
+    "Something\nswims when\nyou look\naway. Turn\nand stare\nit down.",
     "You cannot\nsee far.\nSound the\nhorn. They\nwill call\nback.",
     "Not every\nlight is a\nperson.\nReal ones\nwave.",
     "Waves.\nPoint the\nbow right\nat them or\nthey come\naboard.",
-    "Arms, in\nthe water.\nAsleep.\nDo NOT\nshine on\nthem.",
-    "The tower\nis dark.\nSomething\nhas it.\nIts eye\ncan burn.",
-    "No dawn.\nThe sea\nkeeps\ngiving.\nHow many\ncan you\nsave?",
+    "Arms, all\nasleep.\nOars and\nhorn wake\nthem. Row,\nthen glide",
+    "Something\nput out\nthe light.\nStare. Eye\nwide open?\nHORN!",
+    "No dawn.\nEach one\nyou save\nbuys the\nothers\ntime.",
 };
 
 bool passed(int night) { return stars[night] > 0; }
@@ -90,7 +90,7 @@ void begin() {
   game.start(chosen, esp_random());
   card = chosen == 0 && !passed(0) ? 2 : 1;
   cardMs = 0;
-  rowed = aimed = blown = passed(0);
+  rowed = looked = blown = passed(0);
   swept = 0;
   bothRightMs = loudMs = 0;
 }
@@ -142,7 +142,7 @@ void update(const Buttons &buttons, uint32_t now) {
   if (event == TiltGame::Start)
     begin();
   if (flow.screen == TiltGame::Paused && buttons[ButtonId::LeftDown].pressed)
-    game.beam = 0; // the lamp is centered along with the board
+    game.look = 0; // the view is centered along with the board
   if (flow.screen != TiltGame::Playing)
     return stopListening();
   if (before != TiltGame::Playing) {
@@ -172,7 +172,7 @@ void update(const Buttons &buttons, uint32_t now) {
 
   rowed |= length(game.boat) > 16;
   swept += fabsf(in.turn) * flow.elapsedMs * 0.001f;
-  aimed |= rowed && swept > 90;
+  looked |= rowed && swept > 90;
   blown |= game.horn > 0;
   if (game.phase == Game::Over)
     finish(now);
@@ -229,15 +229,16 @@ Line lineFor(Say say) {
     case Say::Bitten: return {"BITTEN!", nullptr};
     case Say::Crash: return {"ROCKS!", nullptr};
     case Say::Drenched: return {"SWAMPED!", nullptr};
-    case Say::Struck: return {"LOOK UP!", "Row clear!"};
-    case Say::LampLow: return {"OIL LOW", game.towerLit() ? "More at the tower" : "Find a barrel"};
-    case Say::LampOut: return {"LAMP OUT", game.towerLit() ? "Go to the tower" : "Find a barrel"};
-    case Say::Barrel: return {"LAMP OIL", nullptr};
+    case Say::Struck: return {"LOOK OUT!", "Stay off the foam"};
+    case Say::Tiring: return {"HURRY!", "They are so cold"};
+    case Say::Lost: return {"WE LOST", people[game.about].name};
+    case Say::Mended: return {"PLANKS!", "Hull mended"};
+    case Say::HullFine: return {"PLANKS", "Hull is fine"};
     case Say::WaveComes: return {"BIG WAVE!", "Turn bow to it"};
     case Say::EdgeOfSea: return {"OPEN SEA", "Turn back"};
     case Say::Exposed: return {"NOT HUMAN!", nullptr};
-    case Say::EyeOpens: return {"IT WAKES", "Burn its eye!"};
-    case Say::EyeBurns: return {"IT BURNS!", game.eye.wounds == Eye::Wounds - 1 ? "Once more" : "Again!"};
+    case Say::EyeOpens: return {"IT WAKES", "Stare at it!"};
+    case Say::EyeHurts: return {"IT HURTS!", game.eye.wounds == Eye::Wounds - 1 ? "Once more" : "Again!"};
     case Say::EyeDies: return {"IT SINKS", nullptr};
     default: return {nullptr, nullptr};
   }
@@ -259,6 +260,10 @@ void drawCompass(Adafruit_SSD1306 &d) {
     if (!outside)
       d.drawPixel(x, Y + 6, White);
   }
+  bool astern; // where the bow points
+  const int bow = onCompass(game.heading, astern);
+  if (!astern)
+    d.fillTriangle(bow - 2, Y + 8, bow + 2, Y + 8, bow, Y + 6, White);
   auto mark = [&](Vec place, const char *art) {
     bool outside;
     const int x = onCompass(bearing(place - game.boat), outside);
@@ -276,6 +281,9 @@ void drawCompass(Adafruit_SSD1306 &d) {
   for (const Soul &s : game.souls)
     if (s.state == Soul::Waiting && s.known > 0 && (s.known > 6 || millis() / 200 % 2))
       mark(s.at, Person);
+  for (const FalseLight &f : game.falseLights) // looks just like a person
+    if (f.state == FalseLight::Luring && f.known > 0 && (f.known > 6 || millis() / 200 % 2))
+      mark(f.at, Person);
   mark({0, 0}, House);
   if (game.wave.on && game.wave.ahead > 0 && millis() / 120 % 2)
     mark(game.boat + toward(game.wave.from) * 10, Wall);
@@ -294,11 +302,41 @@ void drawStatus(Adafruit_SSD1306 &d) {
   else
     snprintf(text, sizeof(text), "%d/%d", game.saved, game.plan.souls);
   Ui::tiny(d, game.night == Endless ? 28 : 24, 1, text);
-  const float left = game.oil / game.plan.oil;
-  if (left > 0.2f || millis() / 160 % 2) {
+  // How long the people in the water can hold on, or how much the Eye can take.
+  const bool fight = game.eye.state != Eye::None && game.eye.state != Eye::Gone;
+  if (!game.plan.hold && !fight)
+    return;
+  const float left = fight ? 1 - float(game.eye.wounds) / Eye::Wounds : game.hold / game.plan.hold;
+  if (fight || left > 0.3f || millis() / 160 % 2) {
     d.drawRect(41, 1, 23, 5, White);
     d.fillRect(42, 2, lroundf(21 * left), 3, White);
   }
+}
+
+// Corners that close in on whatever is being stared at.
+void drawStare(Adafruit_SSD1306 &d) {
+  auto close = [&](Vec at, float height, float size, float done) {
+    int x, y;
+    if (!onScreen(at, height, x, y))
+      return;
+    const int r = min(26.0f, max(6.0f, size * 50 / max(1.0f, distance(at, game.boat)))) + lroundf(7 * (1 - done));
+    for (int i = 0; i < 4; ++i) {
+      const int sx = i % 2 ? 1 : -1, sy = i / 2 ? 1 : -1;
+      for (int thick = 0; thick < 2; ++thick) { // black behind white
+        const int cx = x + sx * (r - thick), cy = y + sy * (r - thick), color = thick ? White : Black;
+        d.drawLine(cx, cy, cx - sx * 4, cy, color);
+        d.drawLine(cx, cy, cx, cy - sy * 4, color);
+      }
+    }
+  };
+  for (const Lurker &l : game.lurkers)
+    if (l.state == Lurker::Stalking && l.watched)
+      close(l.at, 0.8f, 1.8f, l.fear);
+  for (const FalseLight &f : game.falseLights)
+    if (f.state == FalseLight::Luring && f.watched)
+      close(f.at, 0.8f, 1.6f, f.doubt / 2.4f);
+  if (game.eye.state == Eye::Open && game.eye.watched && !game.eye.ready())
+    close(game.eye.at, 4.3f, 6, game.eye.wide);
 }
 
 // Something is coming, and it is not in view.
@@ -316,16 +354,19 @@ void drawWarning(Adafruit_SSD1306 &d) {
   d.fillRect(x - 4 * dir - (dir < 0), 70, 2, 2, White);
   if (game.aboard()) { // a lookout tells you more
     const bool behind = fabsf(side) > 2.1f;
-    tag(d, 80, behind ? "BEHIND US!" : side > 0 ? "RIGHT!" : "LEFT!");
+    tag(d, 74, behind ? "BEHIND US!" : side > 0 ? "RIGHT!" : "LEFT!");
   }
 }
 
 void drawVoices(Adafruit_SSD1306 &d) {
   for (const Soul &s : game.souls) {
-    if (s.state != Soul::Waiting || (s.answering <= 0 && !(s.lit && game.ageMs / 700 % 3 == 0)))
+    const bool near = distance(s.at, game.boat) < 14 && game.ageMs / 700 % 3 == 0;
+    if (s.state != Soul::Waiting || (s.answering <= 0 && !near))
       continue;
     int x, y;
     const bool ahead = onScreen(s.at, 2.4f, x, y);
+    if (!s.answering && (!ahead || x < 4 || x > 60))
+      continue;
     if (!ahead) {
       x = wrap(bearing(s.at - game.boat) - game.viewAngle()) > 0 ? 64 : 0;
       y = 40;
@@ -340,11 +381,16 @@ void drawVoices(Adafruit_SSD1306 &d) {
   }
 }
 
-// Passengers notice when somebody out there is not waving.
-void drawDoubt(Adafruit_SSD1306 &d) {
+// Things worth pointing out before it is too late.
+void drawAdvice(Adafruit_SSD1306 &d) {
+  if (game.eye.ready() && millis() / 120 % 3)
+    return tag(d, 74, "HORN!");
+  if (game.stirring() > 0.4f && millis() / 150 % 4)
+    return tag(d, 88, "SHHH!");
+  // Passengers notice when somebody out there is not waving.
   for (const FalseLight &f : game.falseLights)
-    if (f.state == FalseLight::Luring && f.lit && f.doubt > 0.8f && game.aboard())
-      return tag(d, 80, "Not waving");
+    if (f.state == FalseLight::Luring && f.watched && f.doubt > 0.8f && game.aboard())
+      return tag(d, 88, "Not waving");
 }
 
 void drawMessage(Adafruit_SSD1306 &d) {
@@ -364,16 +410,16 @@ void drawMessage(Adafruit_SSD1306 &d) {
 void drawLesson(Adafruit_SSD1306 &d) {
   if (blown || game.phase != Game::Rowing)
     return;
-  d.fillRect(3, 98, 58, 29, Black);
-  d.drawRoundRect(3, 98, 58, 29, 3, White);
+  d.fillRect(0, 98, 64, 29, Black);
+  d.drawRoundRect(0, 98, 64, 29, 3, White);
   if (!rowed) {
     Ui::pad(d, 9, 102, Ui::only(ButtonId::LeftUp) | Ui::only(ButtonId::RightUp));
     d.setCursor(23, 103);
     d.print("Hold");
     Ui::centered(d, 115, "to row");
-  } else if (!aimed) {
-    Ui::centered(d, 103, "Turn it");
-    Ui::centered(d, 115, "to aim");
+  } else if (!looked) {
+    Ui::centered(d, 103, "Turn board");
+    Ui::centered(d, 115, "to look");
   } else {
     Ui::pad(d, 9, 102, Ui::only(ButtonId::RightUp) | Ui::only(ButtonId::RightDown));
     d.setCursor(23, 103);
@@ -425,8 +471,9 @@ void drawPlay(Adafruit_SSD1306 &d) {
       d.drawCircleHelper(32, 80, radius - i * 6 > 0 ? radius - i * 6 : 0, 3, White);
     tag(d, 88, "TOOOT!");
   }
+  drawStare(d);
   drawVoices(d);
-  drawDoubt(d);
+  drawAdvice(d);
   drawWarning(d);
   drawStatus(d);
   drawCompass(d);
@@ -447,7 +494,7 @@ void drawCard(Adafruit_SSD1306 &d) {
     Ui::title(d, "YOUR OARS");
     Ui::buttonMap(d, 18, "Fwd", "Fwd", "Back", "Back");
     Ui::centered(d, 58, "Turn board");
-    Ui::centered(d, 68, "= lamp");
+    Ui::centered(d, 68, "= look");
     Ui::pad(d, 4, 83, Ui::only(ButtonId::RightUp) | Ui::only(ButtonId::RightDown));
     d.setCursor(17, 84);
     d.print("or blow");

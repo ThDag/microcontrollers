@@ -4,8 +4,8 @@
 #include <stdint.h>
 #include "Random.h"
 
-// Row out from the lighthouse at night, find people by lamplight, bring them
-// home. Everything here is free of drawing and hardware so tests can play it.
+// Row out from the lighthouse at night, look around for people, bring them home.
+// Everything here is free of drawing and hardware so tests can play it.
 namespace Lighthouse {
 constexpr float Pi = 3.14159265f;
 
@@ -26,16 +26,18 @@ float wrap(float angle); // to -Pi..Pi
 constexpr int StoryNights = 8, Endless = StoryNights;
 constexpr int LastNight = StoryNights - 1;
 constexpr int Seats = 3, MaxHull = 3;
-constexpr int MaxSouls = 6, MaxRocks = 60, MaxBarrels = 4;
+constexpr int MaxSouls = 6, MaxRocks = 60, MaxPlanks = 4;
 constexpr int MaxLurkers = 3, MaxFalse = 4, MaxSleepers = 14;
 constexpr float SeaRadius = 62, DockRange = 9;
-constexpr float BeamLimit = 1.4f, BeamHalfWidth = 0.21f;
+// How far the head turns from the bow, and what counts as looking straight at
+// something: the middle two thirds of the screen, up to this many meters away.
+constexpr float LookLimit = 2.6f, StareHalfWidth = 0.36f, StareRange = 30;
 
 struct Plan {
   const char *name;
-  uint8_t souls, reefs, scatter, barrels, lurkers, falseLights, sleepers;
+  uint8_t souls, reefs, scatter, planks, lurkers, falseLights, sleepers;
   uint8_t sight, farthest; // meters
-  uint16_t oil;            // seconds of light in a full lamp
+  uint16_t hold;           // seconds people last in the water, or 0 for all night
   bool fog, storm;
   uint32_t seed;
 };
@@ -79,15 +81,14 @@ struct Soul {
   float hearsIn;   // seconds until the horn reaches them, or negative
   float answering; // seconds left of shouting back
   float known;     // seconds left on the compass
-  bool lit;
 };
 
-struct Lurker { // two eyes that cannot stand the light
+struct Lurker { // two eyes that only come closer while nobody looks
   enum State : uint8_t { Away, Stalking, Fleeing };
   Vec at;
   State state;
   float timer, fear, roused;
-  bool lit;
+  bool watched;
 };
 
 struct FalseLight { // looks like a castaway, but never waves or answers
@@ -95,13 +96,13 @@ struct FalseLight { // looks like a castaway, but never waves or answers
   Vec at;
   State state;
   float timer, doubt;
-  bool lit;
+  float known; // on the compass too, until the horn goes unanswered
+  bool watched;
 };
 
-struct Sleeper { // must not be lit
+struct Sleeper { // must not hear oars or the horn
   Vec at;
   float wake, rest;
-  bool lit;
 };
 
 struct Slam { // a tentacle coming down where the boat was
@@ -121,16 +122,18 @@ struct Eye { // the last night
   enum State : uint8_t { None, Closed, Open, Hurt, Dying, Gone };
   Vec at;
   State state;
-  float timer, burn, anger;
+  float timer, anger;
+  float wide; // 0 to 1 as it is stared at. Only a wide open eye can be hurt.
   int wounds;
-  bool lit;
+  bool watched;
   static constexpr int Wounds = 4;
-  float opensFor() const { return 6 - 0.6f * wounds; }
+  float opensFor() const { return 7 - 0.6f * wounds; }
+  bool ready() const { return state == Open && wide >= 1; }
 };
 
 enum class Say : uint8_t {
   Nothing, Aboard, BoatFull, Home, Snatched, Bitten, Crash, Drenched, Struck,
-  LampLow, LampOut, Barrel, WaveComes, EdgeOfSea, Exposed, EyeOpens, EyeBurns,
+  Tiring, Lost, Mended, HullFine, WaveComes, EdgeOfSea, Exposed, EyeOpens, EyeHurts,
   EyeDies, Relit
 };
 
@@ -140,11 +143,12 @@ struct Game {
   void start(int night, uint32_t seed);
   void step(const Input &in, uint32_t ms);
 
-  // Is this place inside the lamp's beam, with nothing in the way?
-  bool beamOn(Vec place, float size) const;
-  float sight() const; // how far the lamp reaches now
-  float lampAngle() const { return heading + beam; }
-  float viewAngle() const { return heading + beam * 0.7f; } // the view follows the lamp
+  // Is the viewer looking straight at this place, with nothing in the way?
+  bool watching(Vec place, float size) const;
+  float sight() const; // how far anything can be seen now
+  float viewAngle() const { return heading + look; }
+  // The sleeper closest to waking, 0 to 1, among those near enough to matter.
+  float stirring() const;
   int aboard() const;
   int waiting() const;
   int needed() const; // souls to save to pass the night
@@ -164,7 +168,10 @@ struct Game {
   Vec boat, velocity;
   float heading, turning;
   Oar oars[2];
-  float beam, oil; // oil is in seconds
+  float look; // which way the viewer faces, from the bow
+  float hold; // seconds left for the people in the water
+  float goesUnder; // seconds until the next one is lost, once hold is 0
+  float moon; // the bearing it hangs at
   int hull, saved, taken, hits;
   float shield, jolt;  // seconds safe after a hit, and of screen shake
   float hornWait, horn; // seconds until it can sound again, and of sound left
@@ -178,8 +185,8 @@ struct Game {
   Rock rocks[MaxRocks];
   int rockCount;
   Soul souls[MaxSouls];
-  Vec barrels[MaxBarrels];
-  bool barrelThere[MaxBarrels];
+  Vec planks[MaxPlanks];
+  bool plankThere[MaxPlanks];
   Lurker lurkers[MaxLurkers];
   FalseLight falseLights[MaxFalse];
   Sleeper sleepers[MaxSleepers];
@@ -201,7 +208,9 @@ private:
   void say(Say what, int who = 0);
   void row(const Input &in, float dt);
   void collide();
-  void stepLamp(const Input &in, float dt);
+  void stepLook(const Input &in, float dt);
+  void stepPlanks();
+  void stepHold(float dt);
   void stepTower(float dt);
   void stepHorn(bool sounded, float dt);
   void stepSouls(float dt);

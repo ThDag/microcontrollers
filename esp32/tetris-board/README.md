@@ -1,6 +1,6 @@
 # Deneyap Kart app firmware
 
-The OLED launcher includes **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Mouse**, **MicStream**, **Buttons** and **Settings**.
+The OLED launcher includes **Freefall**, **Lighthouse**, **Panic**, **Tetris**, **Snake**, **Grav Maze** (Gravity Maze), **Mouse**, **MicStream**, **Buttons** and **Settings**.
 
 ![Simulated launcher, Panic, Tetris, Snake and Settings screens](docs/screens.png)
 
@@ -15,7 +15,7 @@ Each button connects its pin to GND when pressed. The firmware uses internal pul
 
 The SSD1306 display uses the existing 128×64 I²C wiring on SDA and SCL, address `0x3C`, and portrait rotation. Wiring constants live in [Board.h](include/Board.h).
 
-Mount the Deneyap Kart component side up with its **top pointing right** when the OLED text is upright. [BoardGyro.h](include/BoardGyro.h) rotates both motion sensors by 90° clockwise for Lighthouse, Panic, Gravity Maze and Mouse. The first run after this change ignores any old manual tilt rotation. Game records are preserved.
+Mount the Deneyap Kart component side up with its **top pointing right** when the OLED text is upright. [BoardGyro.h](include/BoardGyro.h) rotates both motion sensors by 90° clockwise for Freefall, Lighthouse, Panic, Gravity Maze and Mouse. The first run after this change ignores any old manual tilt rotation. Game records are preserved.
 
 On screen, a small picture of the four buttons with one lit shows which to press. These work the same everywhere:
 
@@ -71,15 +71,46 @@ If the board restarts during MicStream, the OLED can show the reset reason and l
 
 ## Tilt games
 
-Lighthouse, Panic and Grav Maze need a resting position. Open one with the **lower right** button, then hold the board still for half a second. The **lower left** button sets a new neutral position on the title and pause screens.
+Freefall, Lighthouse, Panic and Grav Maze need a resting position. Open one with the **lower right** button, then hold the board still for half a second. The **lower left** button sets a new neutral position on the title and pause screens.
 
-Lighthouse only follows turning, so any comfortable angle will do. For Panic and Grav Maze, hold the board roughly level and check the dot in the square before starting. When you lower the right edge, the dot should move right. If the display is mounted at another angle, tap the **upper left** button on the title or pause screen to rotate the controls in quarter turns. Both games share the saved rotation.
+Lighthouse only follows turning, so any comfortable angle will do. For the others, hold the board roughly level and check the dot in the square before starting. When you lower the right edge, the dot should move right. If the display is mounted at another angle, tap the **upper left** button on the title or pause screen to rotate the controls in quarter turns. These games share the saved rotation.
 
 If the sensor stops responding, play pauses. Tap the **lower left** button to retry, hold still, then press the **lower right** button.
 
+### Freefall
+
+You fall down a well full of monsters with guns in your boots. Shooting slows the fall, landing on a monster reloads, and every kill before you touch the ground adds to the combo.
+
+![Simulated Freefall screens](docs/freefall.png)
+
+| Control | Action |
+| --- | --- |
+| **Tilt**, or **upper left / lower left** | Steer left and right |
+| **Either right button**, in the air | Shoot down. Hold to keep shooting. |
+| **Either right button**, standing | Jump. Tap for a hop, hold to go higher. |
+| **Left buttons**, then **lower right** | Choose an upgrade between levels |
+
+- The bar above your head is the shots you have left. Any landing refills them.
+- A combo of four or more pays out gems when you land. The line under the hearts fills with gems, and a full one mends a heart.
+- White bricks break when shot. The ones with a diamond hold gems.
+- Do not stand around. After six seconds without getting deeper, a ghost comes for you.
+
+There are four areas of three levels, then the boss. Each level is put together differently every time, and after each one you pick one of three upgrades: a new gun, or something that lasts for the rest of the run. A whole run takes six minutes or more. After a win, **lower right** sends you down again with everything you own, against tougher monsters. The best score is saved.
+
+| What you meet | What to do |
+| --- | --- |
+| Grubs, bats and jellyfish | Shoot them or land on them |
+| Spinning spikes | Shoot them. Landing on them hurts. |
+| Shells | Land on them. Bullets bounce off, but the laser and blasts get through. |
+| Snouts in the wall | They spit at you. Shoot or land on them. |
+| Wasps | They hold still and shiver, then charge. Move aside, then strike. |
+| Flames from the wall | They flicker before they burn. Keep to the other side. |
+| Cracked ledges | They give way soon after you land |
+| The Maw | It only feels shots down its open throat. When it gapes and trembles, shoot to climb to the top of the screen. Keep out of the marked columns. |
+
 ### Lighthouse
 
-You row a small boat at night, seen from inside it, and see only what your lamp or the tower's passing beam touches. Find the people in the water, bring them aboard, and take them back to the lighthouse.
+You row a small boat over a moonlit sea, seen from inside it. Turning the board turns your head, all the way round to the stern. Find the people in the water, bring them aboard, and take them back to the lighthouse.
 
 ![Simulated Lighthouse screens](docs/lighthouse.png)
 
@@ -87,26 +118,28 @@ You row a small boat at night, seen from inside it, and see only what your lamp 
 | --- | --- |
 | **Upper left / upper right** | Pull that oar forward. Hold both to go straight. One alone turns the boat the other way. |
 | **Lower left / lower right** | Pull that oar back. One forward and one back spins the boat in place. |
-| **Turn the board** | Aim the lamp. The view follows. It works with the board flat, upright or in between. |
+| **Turn the board** | Look around. The boat keeps its course. It works with the board flat, upright or in between. |
 | **Both right**, or blow or shout into the microphone | Sound the horn. People call back and appear on the compass. Creatures hear it too. |
-| **Lower left** on the pause screen | Center the lamp again |
+| **Lower left** on the pause screen | Look straight ahead again |
 
 Holding a button rows steadily. Tapping again as the blade swings back pulls a third harder.
 
 - The boat has three seats. Slow down beside someone to take them aboard. A full boat is slower, but passengers point at trouble long before you would notice it.
-- The tower's beam passes every nine seconds and shows everything for a moment.
-- The strip at the top is a compass: a house for the lighthouse, figures for people you have seen or heard, arrows for what is behind you.
-- Lamp oil burns all night. The lighthouse and floating barrels refill it. Without it you see only a few meters.
-- Three hard hits sink the boat. If something bites while you carry passengers, it takes one of them instead.
+- People wave, and now and then strike a light. From far away, look for the flash.
+- The strip at the top is a compass: a house for the lighthouse, figures for people you have seen or heard, arrows for what is behind you. The small triangle under it is your bow.
+- From the second night, the bar at the top right is how long the people in the water can hold on. Everyone you bring home gives the rest more time. When it is empty they go under one by one, the farthest first.
+- Three hard hits sink the boat. Planks floating under a small flag mend one. If something bites while you carry passengers, it takes one of them instead.
 
-There are eight nights, and each one adds a rule about the light. Bring home enough people to open the next night. Stay at the dock for four seconds to end a night once you have enough. The three stars are for passing, for saving everyone, and for doing so without damage. There are 32 people to rescue across the story. **Endless**, on the title screen after night 4, counts how many you save before you sink.
+There are eight nights, and each one adds something new. Bring home enough people to open the next night. Stay at the dock for four seconds to end a night once you have enough. The three stars are for passing, for saving everyone, and for doing so without damage. There are 32 people to rescue across the story. **Endless**, on the title screen after night 4, counts how many you save before you sink or time runs out.
 
 | What you meet | What to do |
 | --- | --- |
-| Two eyes in the dark | Hold the lamp on them until they dive. Looking away too early makes them lunge. |
-| Somebody who does not wave or answer the horn | Keep away, or keep the lamp on it until it shows itself |
-| Arms standing in the water | Keep the lamp and the horn off them. If one rises over you, row clear. |
+| Two eyes in the dark | They only swim while you look away. Stare until they dive. Looking away too early makes them lunge. |
+| Somebody who does not wave or answer the horn | Keep away, or stare from close by until it shows itself |
+| Fog | Sound the horn and follow the voices. The tower's beam opens the fog for a moment every nine seconds. |
+| Arms standing in the water | Oars and the horn wake them. Row, then glide past. If one rises, keep off the ring of foam. It lands where you are heading, so brake or turn. |
 | A big wave | Meet it with the bow or the stern |
+| The Eye | Stare at it until it is wide open, then sound the horn. Too early only wastes the blast. |
 
 ### Panic
 

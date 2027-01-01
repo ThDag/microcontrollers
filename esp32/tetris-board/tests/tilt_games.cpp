@@ -154,7 +154,7 @@ static void testTurning() {
     assert(fabsf(filter.turn({0, rate * up.y, rate * up.z}) + rate) < 1);
     assert(fabsf(filter.turn({rate, 0, 0})) < 1); // tipping toward you is not a turn
   }
-  // Moving a little during calibration would leave the lamp drifting.
+  // Moving a little during calibration would leave the view drifting.
   TiltFilter filter;
   for (int i = 0; i < 60; ++i)
     filter.sample({0, 0, 2}, {0, 0, 1}, 10);

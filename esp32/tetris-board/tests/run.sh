@@ -33,6 +33,7 @@ host() {
 }
 start simulator "$@"
 start host game_logic src/Tetris.cpp src/Snake.cpp src/GameFlow.cpp
+start host freefall src/Freefall.cpp -O2 -pthread
 start host panic src/Panic.cpp
 start host lighthouse src/Lighthouse.cpp
 start host tilt_games src/GravityMaze.cpp

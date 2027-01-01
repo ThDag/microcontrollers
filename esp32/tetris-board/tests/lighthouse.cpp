@@ -1,5 +1,5 @@
 // A bot rows every night with human limits on turning and reacting, and the
-// rules about light are checked one by one.
+// rules about looking, listening and time are checked one by one.
 #include "Lighthouse.h"
 #undef NDEBUG
 #include <cassert>
@@ -95,7 +95,7 @@ struct Chart {
 };
 
 struct Bot {
-  bool useLamp;
+  bool careful; // looks around, rows quietly and saves the horn for the Eye
   Chart chart;
   uint32_t planAt;
   Vec target;
@@ -103,27 +103,16 @@ struct Bot {
   Input in;
   uint32_t thinkAt;
 
-  Bot(bool lamp = true) : useLamp(lamp), planAt(0), target{0, 0}, hand(9), in(), thinkAt(0) {}
+  Bot(bool care = true) : careful(care), planAt(0), target{0, 0}, hand(9), in(), thinkAt(0) {}
 
   Vec choose(const Game &g) {
-    const float home = length(g.boat);
-    const bool needOil = g.towerLit() && g.oil < home / 1.6f + 16;
     if (g.eye.state != Eye::None && g.eye.state != Eye::Gone) {
-      if (g.oil < 45) {
-        float best = 1e9f;
-        Vec at = g.boat;
-        for (int i = 0; i < MaxBarrels; ++i)
-          if (g.barrelThere[i] && distance(g.barrels[i], g.boat) < best)
-            best = distance(g.barrels[i], g.boat), at = g.barrels[i];
-        if (best < 1e8f)
-          return at;
-      }
       // Circle at a distance, always moving.
       const Vec out = g.boat - g.eye.at;
       return g.eye.at + toward(bearing(out) + 0.5f) * 16;
     }
     const Vec dock = toward(bearing(g.boat)) * 7.6f; // the near side of the tower's rock
-    if (g.aboard() == Seats || needOil || (g.aboard() && !g.waiting()))
+    if (g.aboard() == Seats || (g.aboard() && !g.waiting()))
       return dock;
     float best = 1e9f;
     Vec at = dock;
@@ -153,15 +142,16 @@ struct Bot {
     }
     const float off = wrap(want - g.heading);
     const float stopAt = length(target) < 8 ? 0.8f : 3.0f; // the dock, or a person
-    bool slam = false;
+    const Slam *slam = nullptr;
     for (const Slam &s : g.slams)
-      slam |= s.time > 0 && distance(s.at, g.boat) < 4;
+      if (s.time > 0 && s.time < Slam::Falls && distance(s.at, g.boat + g.velocity) < 4)
+        slam = &s;
     int left = 0, right = 0;
-    if (slam) { // straight out of the way, whichever way is clear
-      bool rock = false;
+    if (slam) { // back off if it lands ahead, or row out from under it
+      bool back = dot(slam->at - g.boat, toward(g.heading)) > 0.5f;
       for (int i = 0; i < g.rockCount; ++i)
-        rock |= distance(g.boat + toward(g.heading) * 3.5f, g.rocks[i].at) < g.rocks[i].radius + 1.2f;
-      left = right = rock ? -1 : 1;
+        back |= distance(g.boat + toward(g.heading) * 3.5f, g.rocks[i].at) < g.rocks[i].radius + 1.2f;
+      left = right = back ? -1 : 1;
     } else if (g.eye.state == Eye::Open) {
       const float side = wrap(bearing(g.eye.at - g.boat) - g.heading);
       if (fabsf(side) > 1.1f)
@@ -178,13 +168,16 @@ struct Bot {
       left = pushOn || off > 0.1f ? off > -0.22f : 0;
       right = pushOn || off < -0.1f ? off < 0.22f : 0;
     }
+    // Past anything asleep: a few strokes, then glide until it settles.
+    if (careful && !slam && g.stirring() > 0.45f)
+      left = right = 0;
     in.held[0] = left > 0;
     in.held[1] = left < 0;
     in.held[2] = right > 0;
     in.held[3] = right < 0;
 
-    // Where to point the lamp, relative to the bow.
-    float aim = limit(wrap(bearing(go - g.boat) - g.heading), 1);
+    // Where to look, relative to the bow.
+    float aim = 0;
     const Lurker *worst = nullptr;
     for (int i = 0; i < g.plan.lurkers; ++i) {
       const Lurker &l = g.lurkers[i];
@@ -194,36 +187,17 @@ struct Bot {
       if (l.state == Lurker::Stalking && seen && d < 20 && (!worst || d < distance(worst->at, g.boat)))
         worst = &l;
     }
+    const bool fight = g.eye.state == Eye::Open || g.eye.state == Eye::Closed;
     if (g.eye.state == Eye::Open)
       aim = wrap(bearing(g.eye.at - g.boat) - g.heading);
     else if (worst)
       aim = wrap(bearing(worst->at - g.boat) - g.heading);
-    else if (g.eye.state == Eye::Closed)
-      aim = wrap(bearing(g.eye.at - g.boat) - g.heading) > 0 ? -0.9f : 0.9f;
-    else if (g.plan.sleepers) {
-      float best = 1e9f;
-      for (float a = -1.3f; a <= 1.3f; a += 0.1f) {
-        bool wakes = false;
-        for (int i = 0; i < g.plan.sleepers; ++i) {
-          const Vec to = g.sleepers[i].at - g.boat;
-          wakes |= length(to) < g.sight() + 3 &&
-                   fabsf(wrap(bearing(to) - g.heading - a)) < BeamHalfWidth + 0.12f + 0.6f / length(to);
-        }
-        const float score = fabsf(a - aim) + (wakes ? 100 : 0);
-        if (score < best)
-          best = score, in.turn = a;
-      }
-      aim = in.turn;
-    }
-    if (useLamp)
-      in.turn = limit((aim - g.beam) * 180 / Pi * 2.2f + hand.below(9) - 4, 85);
-    else
-      in.turn = 0;
-    // Both ways are out of reach: swing the boat round to face it.
-    if (useLamp && fabsf(aim) > BeamLimit && (worst || g.eye.state == Eye::Open) && !slam) {
-      in.held[0] = in.held[3] = aim > 0;
-      in.held[1] = in.held[2] = aim < 0;
-    }
+    else if (fight)
+      aim = wrap(bearing(g.eye.at - g.boat) - g.heading);
+    if (careful)
+      in.turn = limit((aim - g.look) * 180 / Pi * 2.2f + hand.below(9) - 4, 85);
+    if (careful && g.eye.ready())
+      in.horn = true;
     if (g.plan.fog && g.hornWait <= 0 && !worst)
       in.horn = true;
   }
@@ -253,8 +227,8 @@ static void openWater() { // everybody can be reached on every sea
       assert(chart.reaches(g.boat));
       for (const Soul &s : g.souls)
         assert(s.state != Soul::Waiting || (chart.reaches(s.at) && length(s.at) < SeaRadius));
-      for (int i = 0; i < MaxBarrels; ++i)
-        assert(!g.barrelThere[i] || chart.reaches(g.barrels[i]));
+      for (int i = 0; i < MaxPlanks; ++i)
+        assert(!g.plankThere[i] || chart.reaches(g.planks[i]));
     }
   printf("Charted %d seas with a way to everyone\n", nights);
 }
@@ -266,7 +240,7 @@ static Game quiet(int night) { // a night with nothing in it but what a test add
   g.plan.lurkers = g.plan.falseLights = g.plan.sleepers = 0;
   for (Soul &s : g.souls)
     s.at = {0, -200};
-  for (bool &b : g.barrelThere)
+  for (bool &b : g.plankThere)
     b = false;
   g.boat = {0, 30};
   g.heading = 0;
@@ -321,20 +295,35 @@ static void rowing() {
   assert(length(g.boat) < SeaRadius + 12);
 }
 
-static void rocksAndLamp() {
+static void looking() {
   Game g = quiet(1);
   g.rocks[g.rockCount++] = {{0, 40}, 2, 4, 0};
-  assert(g.beamOn({0, 37}, 0.5f) && !g.beamOn({0, 46}, 0.5f)); // hidden behind
-  assert(!g.beamOn({10, 34}, 0.5f) && !g.beamOn({0, 30 + g.sight() + 1}, 0.5f));
+  assert(g.watching({0, 37}, 0.5f) && !g.watching({0, 46}, 0.5f)); // hidden behind
+  assert(!g.watching({10, 34}, 0.5f) && !g.watching({0, 30 + StareRange + 1}, 0.5f));
   Input in = {};
   in.turn = 40;
   wait(g, 0.8f, in);
-  assert(g.beam > 1 && g.beamOn({10, 34}, 1) && !g.beamOn({0, 37}, 0.5f));
+  assert(g.look > 1 && g.watching({10, 34}, 1) && !g.watching({0, 37}, 0.5f));
   wait(g, 2, in);
-  assert(g.beam == BeamLimit);
+  assert(g.look == LookLimit && g.watching({3, 15}, 0.5f)); // almost straight back
+  wait(g, 3);
+  assert(g.look == LookLimit); // stays where it was turned to
+  g.look = 0.15f;
+  wait(g, 5);
+  assert(g.look < 0.01f); // but settles on the bow
 
-  g.beam = 0; // a hard hit breaks a plank, a gentle one does not
-  in = Input{};
+  // The tower's beam opens up the fog for a moment.
+  g = quiet(3);
+  g.flash = 0;
+  assert(!g.watching({0, 54}, 0.5f));
+  g.flash = 1;
+  assert(g.watching({0, 54}, 0.5f));
+}
+
+static void rocksAndPlanks() {
+  Game g = quiet(1); // a hard hit breaks a plank, a gentle one does not
+  g.rocks[g.rockCount++] = {{0, 40}, 2, 4, 0};
+  Input in = {};
   in.held[0] = in.held[2] = true;
   wait(g, 5, in);
   assert(g.hull == MaxHull - 1 && g.hits == 1 && distance(g.boat, {0, 40}) > 2.7f);
@@ -343,18 +332,32 @@ static void rocksAndLamp() {
   wait(g, 2);
   assert(g.hull == MaxHull - 1);
 
-  // Oil runs out, a barrel helps, and the tower fills it up.
-  g.oil = 1;
-  wait(g, 2);
-  assert(g.oil == 0 && g.sight() < 5);
-  g.barrelThere[0] = true;
-  g.barrels[0] = g.boat;
+  g.plankThere[0] = g.plankThere[1] = true; // one mends it, the other stays for later
+  g.planks[0] = g.planks[1] = g.boat;
   wait(g, 0.1f);
-  assert(g.oil > g.plan.oil * 0.35f && !g.barrelThere[0]);
+  assert(g.hull == MaxHull && g.hits == 1 && !g.plankThere[0] && g.plankThere[1]);
+}
+
+static void cold() {
+  Game g = quiet(0);
+  wait(g, 900);
+  assert(g.phase == Game::Rowing && g.waiting() == 3); // the first night is patient
+
+  g = quiet(1);
+  g.hold = 1;
+  g.souls[0].at = {0, 31};
+  g.souls[1].at = {0, -40};
+  wait(g, 3);
+  assert(g.aboard() == 1 && g.taken == 0); // a last chance
+  wait(g, 3);
+  assert(g.taken == 1 && g.said == Say::Lost && g.souls[1].state == Soul::Waiting); // the farthest first
   g.boat = {0, 8};
   g.velocity = {0, 0};
-  wait(g, 3);
-  assert(g.oil > g.plan.oil - 1);
+  wait(g, 2);
+  assert(g.saved == 1 && g.hold > 15); // hope for the other two
+  g.boat = {0, 30};
+  wait(g, 60);
+  assert(g.phase == Game::Over && g.taken == 3 && !g.passed());
 }
 
 static void rescue() {
@@ -394,19 +397,19 @@ static void lurkers() {
     g.lurkers[0].at = at;
     return g;
   };
-  Game g = stalk({0, 45}); // straight ahead, in the light
+  Game g = stalk({0, 45}); // straight ahead, in plain view
   wait(g, 0.5f);
-  assert(distance(g.lurkers[0].at, g.boat) >= 15); // cannot come closer
-  wait(g, 0.7f);
+  assert(distance(g.lurkers[0].at, g.boat) >= 14.9f); // cannot come closer
+  wait(g, 1.2f);
   assert(g.lurkers[0].state == Lurker::Fleeing && g.hits == 0);
 
-  g = stalk({0, 45}); // lit, then let go too soon: it lunges
-  g.beam = 1.2f;
+  g = stalk({0, 45}); // watched, then let go too soon: it lunges
+  g.look = 1.2f;
   wait(g, 1.2f);
   const float usual = 45 - g.lurkers[0].at.z;
   g = stalk({0, 45});
-  wait(g, 0.4f);
-  g.beam = 1.2f;
+  wait(g, 0.6f);
+  g.look = 1.2f;
   const float from = g.lurkers[0].at.z;
   wait(g, 1.2f);
   assert(from - g.lurkers[0].at.z > usual * 1.4f);
@@ -428,38 +431,109 @@ static void falseLights() {
   Game g = quiet(4);
   wait(g, 0.6f);
   g.plan.falseLights = 1;
-  g.falseLights[0] = {{0, 40}, FalseLight::Luring, 0, 0, false};
+  g.falseLights[0] = {{0, 40}, FalseLight::Luring, 0, 0, 0, false};
+  wait(g, 0.1f);
+  assert(g.falseLights[0].known > 10); // on the compass like anybody else
+  g.look = 1;
   Input in = {};
-  in.horn = true; // it stays silent, and so stays off the compass
+  in.horn = true;
   g.step(in, Tick);
+  assert(!g.falseLights[0].known); // until it does not answer
+  g.look = 0;
   wait(g, 1.5f);
-  assert(g.falseLights[0].state == FalseLight::Luring && g.falseLights[0].lit);
+  assert(g.falseLights[0].state == FalseLight::Luring && g.falseLights[0].watched);
   wait(g, 1.2f);
   assert(g.falseLights[0].state == FalseLight::Exposed && g.hits == 0);
 
-  g.falseLights[0] = {{0, 32}, FalseLight::Luring, 0, 0, false};
+  g.falseLights[0] = {{0, 32}, FalseLight::Luring, 0, 0, 0, false};
   wait(g, 0.1f);
   assert(g.hits == 1 && g.jaws > 0);
 }
 
 static void sleepers() {
-  Game g = quiet(6);
-  g.plan.sleepers = 1;
-  g.sleepers[0] = Sleeper{{0, 40}, 0, 0, false};
-  g.beam = 1;
-  wait(g, 20); // left in the dark, it sleeps
-  assert(g.sleepers[0].wake == 0 && g.hits == 0);
-  g.beam = 0;
-  wait(g, 1.7f);
+  auto beside = [](float z) {
+    Game g = quiet(6);
+    g.plan.sleepers = 1;
+    g.sleepers[0] = Sleeper{{4, z}, 0, 0};
+    g.hornWait = 0;
+    return g;
+  };
+  Input row = {};
+  row.held[0] = row.held[2] = true;
+  Game g = beside(30);
+  wait(g, 20); // stared at in silence, it sleeps
+  assert(g.stirring() == 0 && g.hits == 0);
+
+  g = beside(42); // rowing straight past wakes it
+  wait(g, 8, row);
+  assert(g.slams[0].time > 0 || g.hits);
+  g = beside(42); // resting the oars whenever it stirs does not
+  for (int i = 0; i < 30000 / int(Tick) && g.boat.z < 52; ++i) {
+    g.step(g.stirring() > 0.45f ? Input() : row, Tick);
+    assert(g.sleepers[0].rest <= 0 && !g.hits);
+  }
+  assert(g.boat.z >= 52);
+
+  g = beside(40); // the horn, twice
+  Input in = {};
+  in.horn = true;
+  g.step(in, Tick);
+  assert(g.stirring() > 0.5f);
+  g.sleepers[0].wake = 0.5f;
+  g.hornWait = 0;
+  g.step(in, Tick);
+  g.step(Input(), Tick);
   assert(g.slams[0].time > 0);
   Game still = g;
   wait(still, 2.6f);
   assert(still.hull == MaxHull - 1);
   wait(g, 0.4f); // time to notice
-  Input in = {};
-  in.held[0] = in.held[2] = true;
-  wait(g, 2.2f, in); // rowing clear from a standing start
+  wait(g, 2.2f, row); // rowing clear from a standing start
   assert(g.hull == MaxHull);
+
+  for (int brake = 0; brake < 2; ++brake) { // it reaches for where a moving boat will be
+    g = beside(60);
+    wait(g, 5, row);
+    g.sleepers[0].at = g.boat + Vec{6, 6};
+    g.sleepers[0].wake = 1.1f;
+    g.step(row, Tick);
+    assert(g.slams[0].time > 0 && g.slams[0].at.z > g.boat.z + 4);
+    wait(g, 0.4f, row);
+    Input back = {};
+    back.held[1] = back.held[3] = true;
+    wait(g, 2.4f, brake ? back : row);
+    assert(g.hull == MaxHull - !brake);
+  }
+}
+
+static void theEye() {
+  Game g = quiet(LastNight);
+  g.eye.at = {0, 46};
+  g.eye.timer = 0;
+  Input horn = {};
+  horn.horn = true;
+  g.step(Input(), Tick);
+  assert(g.eye.state == Eye::Open);
+  g.hornWait = 0;
+  g.step(horn, Tick);
+  assert(g.eye.wounds == 0); // not open wide yet
+  wait(g, 1.7f);
+  assert(g.eye.ready());
+  g.step(horn, Tick);
+  assert(g.eye.wounds == 0); // too soon after wasting the first
+  Game missed = g;
+  wait(g, 3);
+  g.step(horn, Tick);
+  assert(g.eye.wounds == 1 && g.eye.state == Eye::Hurt);
+  wait(missed, 5.5f);
+  assert(missed.eye.state != Eye::Open && missed.slams[0].time > 0);
+
+  g = quiet(LastNight); // looking the other way does nothing
+  g.eye.at = {0, 46};
+  g.eye.timer = 0;
+  g.look = 2;
+  wait(g, 4);
+  assert(g.eye.state == Eye::Open && g.eye.wide == 0);
 }
 
 static void waves() {
@@ -474,10 +548,10 @@ static void waves() {
 }
 
 struct Tale { bool passed; int saved, hits; float seconds; };
-static Tale playNight(int night, uint32_t seed, bool lamp, bool row = true, float longest = 900) {
+static Tale playNight(int night, uint32_t seed, bool careful, bool row = true, float longest = 900) {
   Game g;
   g.start(night, seed);
-  Bot bot(lamp);
+  Bot bot(careful);
   while (g.phase != Game::Over && g.ageMs < longest * 1000)
     g.step(row ? bot.play(g) : Input(), Tick);
   assert(g.saved + g.taken + g.waiting() + g.aboard() <= g.plan.souls || night == Endless || night == LastNight);
@@ -488,25 +562,28 @@ static Tale playNight(int night, uint32_t seed, bool lamp, bool row = true, floa
 int main() {
   openWater();
   rowing();
-  rocksAndLamp();
+  looking();
+  rocksAndPlanks();
+  cold();
   rescue();
   lurkers();
   falseLights();
   sleepers();
+  theEye();
   waves();
 
-  int darkWins = 0;
+  int carelessWins = 0;
   for (int night = 0; night < StoryNights; ++night) {
-    const Tale t = playNight(night, 1, true), dark = playNight(night, 1, false),
+    const Tale t = playNight(night, 1, true), rash = playNight(night, 1, false),
                idle = playNight(night, 1, true, false, 400);
-    printf("Night %d %-10s bot %s, %d/%d home, %d hits, %3.0f s. Lamp fixed ahead: %s, %d home, %d hits\n",
+    printf("Night %d %-10s bot %s, %d/%d home, %d hits, %3.0f s. Only looking ahead: %s, %d home, %d hits\n",
            night + 1, plans[night].name, t.passed ? "passed" : "FAILED", t.saved, plans[night].souls, t.hits,
-           t.seconds, dark.passed ? "passed" : "failed", dark.saved, dark.hits);
+           t.seconds, rash.passed ? "passed" : "failed", rash.saved, rash.hits);
     assert(!idle.passed && idle.saved == 0);
-    darkWins += dark.passed;
+    carelessWins += rash.passed;
     assert(t.passed && t.seconds > 40 && t.seconds < 420);
   }
-  assert(darkWins <= 2); // once there are creatures, the lamp has to be aimed
+  assert(carelessWins <= 2); // once there are creatures, looking around is the game
 
   int total = 0, least = 99, most = 0;
   constexpr int Runs = 12;

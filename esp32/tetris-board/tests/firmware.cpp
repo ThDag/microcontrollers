@@ -265,7 +265,56 @@ int main(int argc, char **argv) {
   run(300);
   assert(screenText() == firstMenu);
 
-  // Lighthouse: two pages to read, then row, aim, sound the horn and pause.
+  // Freefall: fall, steer both ways, fire, pause, and in the end hit the ground.
+  press(D4);
+  run(800);
+  shot("freefall-title");
+  press(D4);
+  run(600);
+  shot("freefall-start");
+  longestLoopUs = 0;
+  for (int i = 0; i < 24; ++i) {
+    tiltX = i % 8 < 4 ? 0.2f : -0.2f;
+    down[D8] = i % 6 == 5; // the left buttons steer as well
+    run(200);
+    down[D8] = false;
+    down[i % 2 ? D4 : D1] = true;
+    run(260);
+    char name[24];
+    snprintf(name, sizeof(name), "freefall-%02d", i);
+    shot(name);
+    down[D4] = down[D1] = false;
+    run(100);
+  }
+  tiltX = 0;
+  printf("Longest wait on the bus in Freefall: %.1f ms\n", longestLoopUs / 1000.0);
+  assert(longestLoopUs < 5000);
+  down[D6] = down[D8] = true;
+  run(450);
+  down[D6] = down[D8] = false;
+  run(200);
+  shot("freefall-paused");
+  const std::string held = screenText();
+  run(3000);
+  assert(screenText() == held);
+  press(D4);
+  run(300);
+  assert(screenText() != held);
+  for (int i = 0; i < 90 && !flash.count("tilt-games/ffScore"); ++i)
+    run(1000); // whoever stops moving is found
+  assert(flash["tilt-games/ffScore"] > 0 && flash["tilt-games/ffLevel"] == 0);
+  run(1200);
+  shot("freefall-result");
+  press(D1); // back to the title
+  run(300);
+  assert(flash["tilt-games/ffScore"] > 0);
+  home();
+  assert(screenText() == firstMenu);
+  press(D8);
+  run(300);
+  const std::string secondMenu = screenText();
+
+  // Lighthouse: two pages to read, then row, look around, sound the horn and pause.
   press(D4);
   run(800);
   shot("lighthouse-title");
@@ -286,7 +335,7 @@ int main(int argc, char **argv) {
   turnRate = 35;
   run(900);
   turnRate = 0;
-  shot("lighthouse-aim");
+  shot("lighthouse-look");
   down[D1] = down[D4] = true; // both right buttons
   run(500);
   shot("lighthouse-horn");
@@ -312,7 +361,7 @@ int main(int argc, char **argv) {
   run(500);
   assert(screenText() != calm);
   home();
-  assert(screenText() == firstMenu);
+  assert(screenText() == secondMenu);
 
   // With two nights cleared, the third is offered. Drifting there gets you eaten.
   flash["tilt-games/lh0"] = 3 | 7 << 8;
