@@ -176,6 +176,7 @@ void Game::lock() {
     return;
   }
   swapped = false;
+  ++landed;
 
   int cleared = 0;
   fullRows = 0;

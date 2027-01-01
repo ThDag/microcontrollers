@@ -7,6 +7,7 @@
 #include "MicNetwork.h"
 #include "Screen.h"
 #include "Settings.h"
+#include "Sound.h"
 #include "Ui.h"
 
 namespace {
@@ -76,8 +77,10 @@ bool homeRequested(uint32_t now) {
   }
   if (!homeHint && now - homeHeldSince >= HomeHintMs) {
     homeHint = true;
-    if (activeApp->pause)
+    if (activeApp->pause) {
       activeApp->pause();
+      Sound::play(Sound::Pause);
+    }
   }
   return now - homeHeldSince >= HomeHoldMs;
 }
@@ -90,6 +93,7 @@ void update(uint32_t now) {
   if (resetReason) {
     if (buttons[ButtonId::RightDown].pressed) {
       resetReason = nullptr;
+      Sound::play(Sound::Select);
       waitForRelease = redraw = true;
     }
     return;
@@ -97,15 +101,20 @@ void update(uint32_t now) {
   if (!activeApp) {
     activeApp = launcher.update(buttons, now);
     if (activeApp) {
+      // Starting a radio takes a while, which would hold a note until it ends.
+      Sound::stop();
       activeApp->open();
+      Sound::play(Sound::Open);
       waitForRelease = redraw = true;
     }
     return;
   }
   if (homeRequested(now)) {
     homeHeld = homeHint = false;
+    Sound::stop();
     if (activeApp->close)
       activeApp->close();
+    Sound::play(Sound::Back);
     activeApp = nullptr;
     waitForRelease = redraw = true;
     return;
@@ -149,6 +158,10 @@ bool idle(uint32_t now) {
   if (limit && quiet >= limit) {
     if (activeApp && activeApp->pause)
       activeApp->pause();
+    // The pin goes low when the current wave ends. Light sleep would freeze it
+    // before that, leaving the buzzer powered. Waves last 10 ms at most.
+    Sound::stop();
+    delay(10);
     screen.setPower(false);
     asleep = true;
     return true;
@@ -165,6 +178,7 @@ void setup() {
   Serial.begin(115200);
   buttons.begin();
   Settings::load();
+  Sound::begin();
 
   Wire.begin(Board::OledSda, Board::OledScl, Board::BusHz);
   while (true) {
@@ -184,12 +198,17 @@ void setup() {
   if (resetReason)
     Serial.printf("MicStream reset: %s, last stage: %s\n", resetReason, resetStage);
   Serial.println(F("App launcher ready."));
+  if (resetReason)
+    Sound::play(Sound::Error);
+  else
+    Sound::play(Sound::Boot);
   lastActivity = millis();
 }
 
 void loop() {
   const uint32_t now = millis();
   buttons.poll(now);
+  Sound::update(now);
   if (idle(now))
     return;
   update(now);

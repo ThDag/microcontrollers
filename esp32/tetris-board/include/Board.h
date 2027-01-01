@@ -7,6 +7,8 @@ namespace Board {
 constexpr uint8_t ButtonPins[] = {D6, D8, D1, D4};
 constexpr uint8_t ButtonCount = sizeof(ButtonPins);
 
+constexpr uint8_t Buzzer = D0; // passive, through a series resistor
+
 constexpr uint8_t MicClock = MICC;
 constexpr uint8_t MicData = MICD;
 

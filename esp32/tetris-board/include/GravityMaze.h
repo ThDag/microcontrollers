@@ -41,6 +41,7 @@ struct Run {
   uint64_t gems;
   int count, falls;
   uint32_t timeMs, sinkingMs, sparkleMs;
+  float bump; // speed of the hardest knock against a wall in the last step
   bool won;
 
 private:

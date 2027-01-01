@@ -1,4 +1,5 @@
 #include "Launcher.h"
+#include "Sound.h"
 #include "Ui.h"
 
 extern const App freefallApp;
@@ -7,15 +8,16 @@ extern const App snakeApp;
 extern const App lighthouseApp;
 extern const App panicApp;
 extern const App gravityMazeApp;
+extern const App synthApp;
 extern const App mouseApp;
 extern const App micStreamApp;
 extern const App buttonTestApp;
 extern const App settingsApp;
 
 namespace {
-const App *const apps[] = {&freefallApp, &lighthouseApp,  &panicApp, &tetrisApp,    &snakeApp,
-                           &gravityMazeApp, &mouseApp, &micStreamApp, &buttonTestApp,
-                           &settingsApp};
+const App *const apps[] = {&freefallApp,    &lighthouseApp, &panicApp, &tetrisApp,
+                           &snakeApp,       &gravityMazeApp, &synthApp, &mouseApp,
+                           &micStreamApp,   &buttonTestApp, &settingsApp};
 constexpr int appCount = sizeof(apps) / sizeof(apps[0]);
 constexpr uint32_t SlideMs = 130;
 constexpr int Middle = 50, Spacing = 46;
@@ -27,6 +29,7 @@ void Launcher::select(int step, uint32_t now) {
   selected = (selected + step + appCount) % appCount;
   direction = step;
   movedAt = now;
+  Sound::play(Sound::Select);
 }
 
 const App *Launcher::update(const Buttons &buttons, uint32_t now) {

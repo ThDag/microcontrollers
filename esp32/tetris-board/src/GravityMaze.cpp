@@ -126,6 +126,7 @@ void Run::collide(Wall wall) {
   ball.y += dy * (radius - distance);
   const float normal = velocity.x * dx + velocity.y * dy;
   if (normal < 0) {
+    bump = fmaxf(bump, -normal);
     velocity.x -= dx * normal * 1.22f;
     velocity.y -= dy * normal * 1.22f;
   }
@@ -168,6 +169,7 @@ void Run::move(Tilt tilt, bool brake, float dt) {
 }
 
 void Run::step(Tilt tilt, bool brake, uint32_t ms) {
+  bump = 0;
   if (won)
     return;
   sparkleMs = sparkleMs > ms ? sparkleMs - ms : 0;

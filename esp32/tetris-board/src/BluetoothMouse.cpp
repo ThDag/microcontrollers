@@ -58,9 +58,16 @@ void securityEvent(esp_gap_ble_cb_event_t event, esp_ble_gap_cb_param_t *param) 
     const int id = connection;
     if (id < 0)
       return;
-    encrypted = param->ble_security.auth_cmpl.success;
-    if (!encrypted)
+    if (!param->ble_security.auth_cmpl.success) {
+      encrypted = false;
       server->disconnect(id);
+      return;
+    }
+    // A paired computer asks for reports once and expects that to be remembered,
+    // but the library forgets it on every reset. Restore it before sending. A
+    // computer that is only now pairing asks for itself right after this.
+    subscription->setNotifications(true);
+    encrypted = true;
   }
 }
 
@@ -101,6 +108,8 @@ void open() {
   active = true;
   advertise = true;
 }
+
+bool linked() { return active && connection >= 0; }
 
 bool ready() {
   if (!active)

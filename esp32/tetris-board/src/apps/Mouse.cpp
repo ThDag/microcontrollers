@@ -2,6 +2,7 @@
 #include "BluetoothMouse.h"
 #include "BoardGyro.h"
 #include "Icons.h"
+#include "Sound.h"
 #include "Ui.h"
 
 namespace {
@@ -11,7 +12,7 @@ constexpr const char *speedNames[] = {"SLOW", "MED", "FAST"};
 constexpr const char *pitchNames[] = {"-Y", "+X", "+Y", "-X"};
 uint8_t speed = 1, orientation = 0;
 MouseMotion motion;
-bool gyroOk, connected, dirty, paused;
+bool gyroOk, linked, connected, dirty, paused;
 uint32_t lastPoll, lastSample, controlStart;
 bool controlUp, bothLeft;
 
@@ -24,7 +25,7 @@ void calibrate(uint32_t now) {
 
 void open() {
   BluetoothMouse::open();
-  paused = connected = false;
+  paused = linked = connected = false;
   calibrate(millis());
 }
 
@@ -57,8 +58,10 @@ void controls(const Buttons &buttons, uint32_t now) {
         orientation = (orientation + 1) % 4;
       else
         speed = (speed + 1) % 3;
+      Sound::play(Sound::Select);
     } else if (now - controlStart < 700) {
       calibrate(now);
+      Sound::play(Sound::Select);
     }
   }
 }
@@ -72,6 +75,7 @@ MouseDelta sample(uint32_t now) {
     if (now - lastSample > 250) {
       gyroOk = false;
       dirty = true;
+      Sound::play(Sound::Error, Sound::Important);
     }
     return {};
   }
@@ -81,6 +85,8 @@ MouseDelta sample(uint32_t now) {
   if (!motion.ready()) {
     const unsigned previous = motion.progress();
     motion.calibrate(rates);
+    if (motion.ready())
+      Sound::play(Sound::Ready);
     // Limit OLED transfers while collecting samples on the same I2C bus.
     constexpr unsigned step = MouseMotion::CalibrationSamples / 8;
     if (previous / step != motion.progress() / step)
@@ -97,6 +103,15 @@ void update(const Buttons &buttons, uint32_t now) {
   if (ready != connected) {
     connected = ready;
     motion.pause();
+    dirty = true;
+    if (connected)
+      Sound::play(Sound::Start);
+    else
+      Sound::play(Sound::Back);
+  }
+
+  if (BluetoothMouse::linked() != linked) {
+    linked = !linked;
     dirty = true;
   }
 
@@ -115,7 +130,7 @@ bool keepAwake() { return true; }
 void draw(Adafruit_SSD1306 &display) {
   dirty = false;
   Ui::title(display, BluetoothMouse::Name);
-  Ui::centered(display, 19, connected ? "Connected" : "Pair BLE");
+  Ui::centered(display, 19, connected ? "Connected" : linked ? "Securing" : "Pair BLE");
   display.setCursor(5, 32);
   if (!gyroOk) {
     display.print(F("Gyro error"));

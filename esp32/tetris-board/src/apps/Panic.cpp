@@ -3,6 +3,7 @@
 #include "Icons.h"
 #include "MicAudio.h"
 #include "Microphone.h"
+#include "Sound.h"
 #include "TiltGame.h"
 #include "Ui.h"
 
@@ -16,6 +17,20 @@ Session session;
 MicAudio::LoudnessMeter loudness;
 bool listening, record;
 uint32_t best;
+
+using Sound::Note;
+constexpr Note Announce[] = {{1568, 45}, {0, 25}, {1568, 45}, {0, 25}, {2349, 90}};
+constexpr Note Hit[] = {{2093, 25}, {2794, 35}};
+constexpr Note Win[] = {{1568, 60}, {2093, 60}, {2637, 130}};
+constexpr Note Lose[] = {{494, 110}, {0, 30}, {370, 110}, {0, 30}, {277, 220}};
+constexpr Note Faster[] = {{1568, 50}, {1760, 50}, {1976, 50}, {2217, 50},
+                           {2489, 50}, {2794, 50}, {3136, 160}};
+constexpr Note ExtraLife[] = {{1319, 70}, {1568, 70}, {2637, 70}, {2093, 70}, {2349, 70}, {3136, 160}};
+constexpr uint16_t cornerNotes[] = {1047, 1568, 2093, 2637}; // for COPY!
+
+// What the last update looked like, to notice what is new.
+struct Moment { int phase, count, corner, target, tick; };
+Moment heard;
 
 struct Command { const char *word, *hint; };
 constexpr Command commands[KindCount] = {
@@ -57,10 +72,55 @@ Input readInput(const Buttons &buttons) {
   const bool blowing = session.phase == Session::Playing && session.round.kind == Kind::Blow;
   int16_t samples[160];
   int count;
-  while ((count = Microphone::read(samples, 160)) > 0)
-    loudness.add(samples, count, blowing);
-  in.loud = loudness.loud();
+  const bool deaf = Sound::audible(); // it would hear the buzzer
+  while ((count = Microphone::read(samples, 160)) > 0) {
+    if (!deaf)
+      loudness.add(samples, count, blowing);
+  }
+  in.loud = !deaf && loudness.loud();
   return in;
+}
+
+void outcomeSound() {
+  if (session.round.result == Round::Lost)
+    Sound::play(Lose, Sound::Important);
+  else if (session.bonusLife)
+    Sound::play(ExtraLife, Sound::Important);
+  else if (session.faster)
+    Sound::play(Faster, Sound::Important);
+  else
+    Sound::play(Win, Sound::Important);
+}
+
+void sounds() {
+  const Round &round = session.round;
+  const Moment last = heard;
+  // The fuse ticks twice as fast in the second half.
+  const float burnt = round.progress();
+  heard = {session.phase, round.count, round.litCorner(), round.target,
+           int(burnt < 0.5f ? burnt * 8 : burnt * 16 - 4)};
+  if (heard.phase != last.phase) {
+    if (session.phase == Session::Ready)
+      Sound::play(Announce, Sound::Important);
+    else if (session.phase == Session::Outcome)
+      outcomeSound();
+    return;
+  }
+  // Blowing is measured with the microphone, so nothing may sound meanwhile.
+  if (session.phase != Session::Playing || round.kind == Kind::Blow)
+    return;
+  if (round.kind == Kind::Copy) { // each corner has a note, and no ticks interfere
+    if (heard.count != last.count)
+      Sound::tone(cornerNotes[round.sequence[round.count - 1]], 120);
+    else if (heard.corner >= 0 && heard.corner != last.corner)
+      Sound::tone(cornerNotes[heard.corner], 180);
+  } else if (heard.count != last.count) {
+    Sound::play(Hit);
+  } else if (round.kind == Kind::Flip && heard.target != last.target) {
+    Sound::play(Sound::Ready); // face down, where the screen cannot be seen
+  } else if (heard.tick != last.tick) {
+    Sound::tone(burnt < 0.5f ? 880 : 1175, 8, Sound::Quiet);
+  }
 }
 
 void update(const Buttons &buttons, uint32_t now) {
@@ -75,10 +135,14 @@ void update(const Buttons &buttons, uint32_t now) {
     loudness = {};
     listening = Microphone::begin();
   }
-  if (event == TiltGame::Start) // without a microphone, leave out its game
+  if (event == TiltGame::Start) { // without a microphone, leave out its game
     session.start(esp_random(), listening ? AllKinds : AllKinds & ~maskOf(Kind::Blow));
+    heard = {};
+    heard.phase = -1;
+  }
   // The button that started or resumed play is not a move.
   session.step(wasPlaying ? readInput(buttons) : Input{}, game.elapsedMs);
+  sounds();
 
   if (session.phase == Session::Over) {
     game.finish(now);
@@ -87,6 +151,7 @@ void update(const Buttons &buttons, uint32_t now) {
       best = session.score;
       game.records.putUInt(BestKey, best);
     }
+    Sound::result(record);
   }
 }
 

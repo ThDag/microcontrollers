@@ -39,6 +39,7 @@ struct Game {
   int8_t held; // -1 when empty
   int8_t next[Upcoming];
   uint32_t score, lines;
+  uint32_t landed; // pieces so far
   uint32_t fullRows; // bit per row, while the clear animation runs
   uint32_t clearingMs;
   bool over;

@@ -1,5 +1,6 @@
 #include "TiltGame.h"
 #include "BoardGyro.h"
+#include "Sound.h"
 #include "Ui.h"
 
 using Ui::centered;
@@ -32,6 +33,7 @@ void TiltGame::close() {
 }
 
 TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
+  const bool wasReady = filter.ready();
   if (sensor && now - lastPoll >= 6) {
     lastPoll = now;
     if (BoardGyro::read(rates, &acceleration)) {
@@ -41,19 +43,27 @@ TiltGame::Event TiltGame::update(const Buttons &buttons, uint32_t now) {
       sensor = false;
       filter = {};
       pause();
+      Sound::play(Sound::Error, Sound::Important);
     }
   }
   tilt = filter.value(turns);
+  if (!wasReady && filter.ready())
+    Sound::play(Sound::Ready);
 
   const Screen before = screen;
   const Event event = GameFlow::update(buttons, now, filter.ready());
+  Sound::screenChange(before, *this, event);
   if (before == Result && screen == Result && !sensor && !settling(now))
     screen = Title; // the title explains the sensor problem
   if (before == Title || before == Paused) {
-    if (buttons[ButtonId::LeftDown].pressed && !buttons[ButtonId::LeftUp].held)
+    if (buttons[ButtonId::LeftDown].pressed && !buttons[ButtonId::LeftUp].held) {
       calibrate(now);
-    if (rotates && buttons[ButtonId::LeftUp].pressed && !buttons[ButtonId::LeftDown].held)
+      Sound::play(Sound::Select);
+    }
+    if (rotates && buttons[ButtonId::LeftUp].pressed && !buttons[ButtonId::LeftDown].held) {
       turns = (turns + 1) % 4;
+      Sound::play(Sound::Select);
+    }
     if (screen == Playing && turns != records.getUChar(RotationKey, 0))
       records.putUChar(RotationKey, turns);
   }
